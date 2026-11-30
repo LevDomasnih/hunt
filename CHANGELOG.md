@@ -6,6 +6,8 @@ changed for them, not how.
 
 ## Unreleased
 
+## 0.2.1 (2026-11-30)
+
 - `/hunt:report` (Codex: `$hunt:report`): when Hunt itself breaks, your agent offers to tell its makers on GitHub. You see the whole text first, nothing private goes, nothing is posted without your yes.
 - For people and agents who send fixes: a pull request template with before and after pictures, and `npm run shots` in `crm/` makes them from the demo (phone and desk, light and dark).
 
