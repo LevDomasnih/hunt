@@ -19,6 +19,7 @@
     "test:households": "node scripts/test-households.mjs",
     "test:roles": "node scripts/test-roles-money.mjs",
     "test:ui": "node scripts/test-demo-ui.mjs",
+    "shots": "node scripts/shots.mjs",
     "lint": "biome lint .",
     "test:agent-token": "node scripts/test-agent-token.mjs",
     "schema": "node scripts/schema.mjs",

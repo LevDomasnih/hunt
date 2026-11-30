@@ -6,9 +6,14 @@ body:
     id: what
     attributes:
       label: What happened
-      description: What you did, what you expected, what you got. Screenshots help; hide names, phones and addresses.
+      description: Steps, what you expected, what you got, the error trimmed to the lines that matter.
     validations:
       required: true
+  - type: textarea
+    id: picture
+    attributes:
+      label: Picture
+      description: "If it shows on a screen: the same screen from the demo (`cd crm && npm run shots -- <screen>`), or your own screenshot with names, phones, addresses and homes cropped out. Drop the image here."
   - type: dropdown
     id: where
     attributes:
@@ -21,3 +26,8 @@ body:
     attributes:
       label: Version
       description: Plugin version (`/plugin` in Claude Code) or the commit of your server.
+  - type: input
+    id: agent
+    attributes:
+      label: Written by an agent?
+      description: Which one (Claude Code, Codex, …), if it wrote this for you.
