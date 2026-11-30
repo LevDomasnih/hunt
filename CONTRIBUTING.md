@@ -36,7 +36,7 @@ cd crm && npm run art && npm run build:web    # once
 npm run shots -- money afisha                  # → crm/shots/money-p1-phone-light.png …
 ```
 
-Name the screens by their route (`today`, `listings`, `map`, `chats`, `money`, `afisha`, `more`, `orders`, `basket`, `new`, …). `--phone` / `--desk` and `--light` / `--dark` pick one of each, `--project 2` picks one demo project.
+Name the screens by their route (`today`, `listings`, `map`, `chats`, `money`, `afisha`, `more`, `orders`, `basket`, `new`, …). `--phone` / `--desk` and `--light` / `--dark` pick one of each, `--project 2` picks one demo project, `--en` shows the app in English.
 
 **An issue.** Search first (`gh issue list --state all --search "…"`); if one exists, add a comment with what is new. One problem per issue. Write the version (plugin and server), where it happened, steps, what you expected, what you got, and the error trimmed to the lines that matter. If it shows on a screen, add a picture of that screen from the demo. If the demo can't show it, describe it in words. An idea for the UI: a rough sketch or a demo screenshot with what should change.
 
