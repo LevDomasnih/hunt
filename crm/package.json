@@ -22,6 +22,7 @@
     "shots": "node scripts/shots.mjs",
     "lint": "biome lint .",
     "test:agent-token": "node scripts/test-agent-token.mjs",
+    "test:node-kv": "node --disable-warning=ExperimentalWarning scripts/test-node-kv.mjs",
     "schema": "node scripts/schema.mjs",
     "build:node": "node scripts/build-node.mjs",
     "start:node": "node --disable-warning=ExperimentalWarning dist/server.mjs"
