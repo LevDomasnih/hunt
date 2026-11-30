@@ -3,7 +3,8 @@
 // on a phone and on the desk, light and dark. Safe to post anywhere: nothing real is on these screens.
 // Needs public/ built (copy-art.mjs, build-web.mjs) and Chrome (installed Chrome, or HUNT_CHROME=<path>).
 //   node scripts/shots.mjs money afisha            → shots/<screen>-p<project>-<phone|desk>-<light|dark>.png
-//   node scripts/shots.mjs new --project 1 --light  (--light / --dark: one theme only; --phone / --desk: one size only)
+//   node scripts/shots.mjs new --project 1 --light  (--light / --dark: one theme only; --phone / --desk: one size only;
+//                                                    --en: the app in English, as a browser outside Russia sees it)
 // Screens are the route names (today, listings, map, chats, money, afisha, more, orders, basket, …) and `new` (new project).
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -45,7 +46,7 @@ const made = [];
 try {
   for (const view of views) for (const theme of themes) {
     // Reduced motion: the typed lines and stickers stand still, so two shots of one screen match.
-    const ctx = await browser.newContext({ ...VIEWS[view], locale: 'ru-RU', reducedMotion: 'reduce', colorScheme: theme });
+    const ctx = await browser.newContext({ ...VIEWS[view], locale: flag('--en') ? 'en-US' : 'ru-RU', reducedMotion: 'reduce', colorScheme: theme });
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => (/unpkg\.com|openfreemap/.test(r.request().url()) ? r.continue() : r.abort()));
     await ctx.addInitScript((t) => { try { sessionStorage.setItem('hunt.demo', '1'); localStorage.setItem('hunt.theme', t); } catch {} }, theme);
     const page = await ctx.newPage();
@@ -58,7 +59,7 @@ try {
         if (sc === 'new' && n !== projects[0]) continue; // the same screen in every project
         await page.evaluate((h) => { location.hash = h; }, sc === 'new' ? '/new' : `/s/${sid}/${sc}`);
         await page.waitForTimeout(sc === 'map' || sc === 'new' ? 2500 : 900);
-        const file = join(OUT, `${sc}-p${n}-${view}-${theme}.png`);
+        const file = join(OUT, `${sc}-p${n}-${view}-${theme}${flag('--en') ? '-en' : ''}.png`);
         await page.screenshot({ path: file });
         made.push(relative(process.cwd(), file));
       }
