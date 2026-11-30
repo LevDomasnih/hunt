@@ -11,6 +11,8 @@ import { d2voters } from './money.js';
 import { html } from 'htm/preact';
 import { useState } from 'preact/hooks';
 
+type PowerWeek = { kwh: number; from: string; to: string };
+
 // ---------------------------------------------------------------- power tokens (25)
 export function Power() {
   const d = D();
@@ -28,7 +30,7 @@ export function Power() {
   }
   const days = pw.days_left != null ? Math.max(0, Math.floor(pw.days_left)) : null;
   const low = days != null && days <= 5;
-  const weeks = pw.weeks ?? [];
+  const weeks: PowerWeek[] = pw.weeks ?? [];
   const max = Math.max(1, ...weeks.map((w) => w.kwh));
   const tot = d.money?.totals ?? {};
   const cur = d.money?.currency ?? briefCur(d.search);
@@ -43,7 +45,7 @@ export function Power() {
         <p class="w3-big-k"><${Icon} n="zap" />${t('pw_left')}</p>
         <p class="w3-big-v">${days != null ? `${t('pw_days', { n: days })} · ` : ''}${fmtNum(Math.round(pw.balance))} ${LANG === 'ru' ? 'кВт·ч' : 'kWh'}</p>
         <p class="w3-big-s">${[pw.runout ? t('pw_topup_by', { d: LANG === 'ru' ? dfmt(new Date(Date.parse(pw.runout) - 864e5).toISOString(), { weekday: 'long' }).replace(/а$/, 'ы').replace(/^(понедельник|вторник|четверг)$/, '$1а').replace(/^воскресенье$/, 'воскресенья').replace(/^(среды|пятницы|субботы)$/, '$1') : dfmt(new Date(Date.parse(pw.runout) - 864e5).toISOString(), { weekday: 'long' }) }) : null,
-          pw.daily != null ? t('pw_daily', { n: fmtNum(Math.round(pw.daily)) }) + (lastNote ? `, ${lastNote.replace(/^./, (c) => c.toLowerCase())}` : '') : null].filter(Boolean).join(' ')}</p></div>`
+          pw.daily != null ? t('pw_daily', { n: fmtNum(Math.round(pw.daily)) }) + (lastNote ? `, ${lastNote.replace(/^./, (c: string) => c.toLowerCase())}` : '') : null].filter(Boolean).join(' ')}</p></div>`
       : html`<div class="w3-big acc"><p class="w3-big-k"><${Icon} n="zap" />${t('pw_none_t')}</p><p class="w3-big-s">${pw.waiting_photo ? t('pw_photo_wait') : t('pw_none')}</p></div>`}
     ${weeks.length > 0 && html`<div class="card pw-chart"><p class="w3-ct">${t('pw_weeks')}</p>
       <div class="pw-bars">${weeks.map((w, i) => html`<div class="pw-col"><b>${w.kwh}</b><i class=${i === weeks.length - 1 ? 'on' : ''} style=${`height:${Math.max(8, Math.round((w.kwh / max) * 100))}%`}></i><span>${Number(w.from.slice(8))}–${Number(w.to.slice(8))}</span></div>`)}</div></div>`}
