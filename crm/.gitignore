@@ -10,3 +10,5 @@ public/demo/
 /dist/
 /data/
 /dist-demo/
+# screenshots for issues and pull requests (scripts/shots.mjs)
+/shots/

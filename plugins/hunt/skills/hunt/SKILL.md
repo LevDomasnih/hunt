@@ -132,3 +132,31 @@ Portals (`portals:` in `sources.yaml`): call `listing_source_read` on the portal
 - One owner may appear under several listings and several numbers; one listing may have several contacts. Keep `contacts` clean.
 - When a place is taken: skill `hunt-deal` → documents, dates, close-out (cancel confirmed viewings first, then tell every live contact, then mark the rest closed).
 - Documents stay in Telegram: the CRM keeps the file id and your summary only. Summaries never contain passport, ID or card numbers.
+
+## When Hunt itself is broken (a report to its makers)
+
+Hunt is open source and gets better from what its agents run into. When Hunt itself does the wrong thing, offer to tell its makers. The hunter decides, and the report is public, so it carries nothing about the hunter.
+
+**What counts:** a Hunt tool or the server fails in a way the hunter's setup does not explain (a 5xx, a traceback, the same error twice), a pack fact is wrong or dead, or the app showed something wrong that the hunter described. Messenger bans and limits, a network that is down, or the hunter's own server config do not count; check `hunt_status` first. A wrong pack fact goes through `pack_share` (skill `hunt-region`), not an issue.
+
+1. **Offer once per problem, in one line:** "Похоже на ошибку в самом Hunt. Могу написать разработчикам на GitHub: покажу текст целиком, без твоего «да» не отправлю." A no is final for that problem. In a scheduled run, add one line to the report and write no draft.
+2. **Look first.** `gh issue list -R LevDomasnih/hunt --state all --search "<two or three words>"`. If an issue already covers it, offer one comment with what is new (version, steps) instead of a second issue.
+3. **Write it** in English, short:
+   - the title says what is broken;
+   - Where: Mini App / site / bot / agent in Claude Code or Codex / own server;
+   - Version: the plugin and the server from `hunt_status` (`updates`);
+   - Steps, what was expected, what happened;
+   - the error, trimmed to the lines that matter.
+4. **Pictures:**
+   - Make a picture only from the demo, where people and homes are invented: in a clone of the repository, `node crm/scripts/shots.mjs <screen>`, the same screen and state as the bug.
+   - Never take a screenshot of the hunter's real app, chats or homes. If only their screen shows the bug, ask them to take one and crop it themselves.
+5. **Clean it, reading it as a stranger would:**
+   - take out names, usernames, phones, e-mails, addresses, listing links and photos;
+   - take out what people wrote, budgets and amounts, the server's address, tokens, ids and paths with the user's name;
+   - use `<owner>`, `<phone>` or `<server>` instead.
+6. **Show the hunter the whole text and every picture.**
+   - On their yes, post it from their account: `gh issue create -R LevDomasnih/hunt --title "…" --body-file <file>`. `gh` does not attach pictures: give the hunter the issue link to drop them in.
+   - Without `gh` or a login, save the text to a file and give the link `https://github.com/LevDomasnih/hunt/issues/new?template=bug.yml` to paste it themselves.
+   - Post once. Never comment on other people's issues, and never close, label or edit an issue, without a yes for that exact text.
+
+A fix in code comes from someone working in a clone of the repository, under the rules in its `CONTRIBUTING.md` ("If you are an agent"). It never comes from a hunt run. If the hunter wants to fix it themselves, point them there.

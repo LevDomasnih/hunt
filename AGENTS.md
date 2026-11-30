@@ -21,3 +21,7 @@ Worker + D1 + KV on the Cloudflare free tier, or the same Worker on Node + SQLit
 Checks: `npm run typecheck`, `node scripts/test-web.mjs`, `npm run test:agent-token`, `npm run test:households`, `npm run test:roles`, `npm run test:ui` (the demo in Chrome; needs `public/` built), `npm run lint` (Biome), `node scripts/schema.mjs --check` and `node scripts/migrations-check.mjs` in `crm/` (migrations only add: a drop or rename needs `-- contract: <why>` and a second release); `uvx ruff@0.17.5 check plugins/hunt/mcp` (after a migration: `node scripts/schema.mjs`), `node registry/scripts/test.mjs`, the plugin tests (`plugins/hunt/mcp/README.md`), `node scripts/codex-skills.mjs --check`, `node scripts/release.mjs --check`.
 
 Versions: one for the plugin and the server (`crm/src/version.ts`, both manifests, `CHANGELOG.md`), raised only by `node scripts/release.mjs <version>`; a raised version merged into main is a release (`.github/workflows/release.yml`). Deploys (`npm run migrate`, `npm run deploy`, `npm run update`) and releases only with the human's go-ahead; our own server deploys with the config from `../hunt-studio`.
+
+## Issues and pull requests
+
+Writing one for your human: `CONTRIBUTING.md`, "If you are an agent". They see and post everything; pictures only from the demo (`npm run shots -- <screen>` in `crm/`), never real chats, homes or people; a visible change gets before and after pictures.

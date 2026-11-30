@@ -9,3 +9,8 @@ body:
       description: What you and your friends were trying to do, and where Hunt got in the way.
     validations:
       required: true
+  - type: textarea
+    id: sketch
+    attributes:
+      label: Sketch or picture
+      description: "For the app or the site: a rough sketch, or a demo screenshot (`cd crm && npm run shots -- <screen>`) with what should change. No real chats, homes or people."

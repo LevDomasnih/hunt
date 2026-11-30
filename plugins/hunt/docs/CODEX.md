@@ -32,6 +32,7 @@ Codex has no slash commands. Each Claude Code command has a Codex skill with the
 | `/hunt:share <country>` | `$hunt:share <country>` |
 | `/hunt:schedule`, `/hunt:close` | `$hunt:schedule`, `$hunt:close` |
 | `/hunt:update` | `$hunt:update` |
+| `/hunt:report` | `$hunt:report` |
 
 Plain words work too ("что нового в поиске"): the main skill `hunt:hunt` picks them up.
 
