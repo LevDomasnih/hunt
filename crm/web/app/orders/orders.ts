@@ -130,7 +130,8 @@ export function useOrders(shop = false) {
   const [err, setErr] = useState(false);
   useEffect(() => {
     let live = true;
-    const get = (full) => ordLoad(full).then(() => live && setErr(false)).catch(() => live && !OR.v && setErr(true));
+    // an error only when what this screen needs is still missing: the shop needs the catalog even if the orders came
+    const get = (full) => ordLoad(full).then(() => live && setErr(false)).catch(() => live && !(shop ? OR.items : OR.v) && setErr(true));
     if (shop && !OR.items) get(true); else if (!OR.v || Date.now() - OR.at > 4000) get(false);
     const tick = () => { if (!document.hidden && !OR.pend.size) get(shop && !OR.items); };
     const tm = setInterval(tick, 25e3);

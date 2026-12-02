@@ -45,6 +45,11 @@ export async function demoApi(path, body) {
   if (!body) {
     if (u.pathname === '/app/api/afisha') return copy(d.afisha[q.get('day') ?? ''] ?? d.afisha['']);
     if (u.pathname === '/app/api/state' && !q.get('s')) return copy({ ...d['/app/api/state'], ...(q.get('l') ? {} : {}) });
+    // The catalog is recorded for the home only; elsewhere the server would answer with that project's orders and their items (none recorded: no suppliers).
+    if (u.pathname === '/app/api/shop' && !d[path] && d['/app/api/orders?s=' + q.get('s')] && !d['/app/api/orders?s=' + q.get('s')].suppliers.length) {
+      const sh = d['/app/api/shop?s=' + d.HM];
+      return copy({ ...d['/app/api/orders?s=' + q.get('s')], keys: sh?.keys ?? [], items: {}, price_at: {}, usual_min: sh?.usual_min ?? 2 });
+    }
     return d[path] ? copy(d[path]) : fail('demo', 404);
   }
   const st = (s) => d['/app/api/state?s=' + s];
