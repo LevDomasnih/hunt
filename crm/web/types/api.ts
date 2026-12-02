@@ -74,6 +74,8 @@ export interface State extends Open {
   agent_client: string | null;
   agent_version: string | null;
   photo_token: string | null;
+  /** A friend's contact link opened by a deep link, waiting for the add screen (contact links). */
+  pending_clink?: { url: string } | null;
 }
 
 /** /art/regions.json (scripts/copy-art.mjs): every region pack the app knows. */
@@ -96,3 +98,29 @@ export interface Store extends Open {
   sheet: Sheet | null;
   planDay: string | null;
 }
+
+// ---------------------------------------------------------------- contact links (core/API.md "Contact links")
+export type ClinkConsent = 'asked' | 'yes' | 'no' | null;
+/** One shared entry of a link, as the sender sees it (/app/api/clinks). */
+export interface ClinkItem { id: string; kind: 'dir' | 'house'; ref_id: string; name: string | null; person: boolean; prices: boolean; phone: boolean; consent: ClinkConsent; visible?: boolean }
+/** A link the member made (/app/api/clinks, clink-create). */
+export interface Clink {
+  id: string; token: string; url: string; title: string; note: string | null; sign: boolean; status: 'active' | 'revoked'; created_by?: string;
+  opens: number; adds: number; created_at: string; revoked_at: string | null; items: ClinkItem[];
+}
+/** What the sender asks for one picked entry (clink-create). */
+export interface ClinkPick { kind: 'dir' | 'house'; ref_id: string; prices: boolean; phone: boolean; consent: 'ask' | 'yes' | null }
+/** A supplier's price list inside the public payload. */
+export interface ClinkSupplier {
+  name: string; kind: string | null; hours: string | null; min_free_delivery: number | null; delivery_fee: number | null; currency: string | null; price_at: string | null;
+  items: { name_id: string; name_ru: string | null; name_en: string | null; grp: string | null; unit: string | null; price: number | null; price_at: string | null; toy: string | null; top?: boolean | number }[];
+}
+/** One item of the public payload (GET /c/<token>.json). */
+export interface ClinkPayloadItem {
+  key: string; name: string; subtitle: string | null; grp: string; icon: string | null; person: boolean; channel: string | null; address: string | null;
+  phone: string | null; map_url: string | null; lat: number | null; lng: number | null; supplier: ClinkSupplier | null;
+}
+/** The public payload v1 of a link. */
+export interface ClinkPayload { v: 1; token: string; url: string; title: string; note: string | null; created_at: string; from: { name: string | null; animal: string | null }; items: ClinkPayloadItem[] }
+/** clink-preview: the payload and, per item, what the friend already has. */
+export interface ClinkPreview { link: ClinkPayload; match: { key: string; dir_id: string | null; supplier_id: string | null; price_at: string | null }[] }

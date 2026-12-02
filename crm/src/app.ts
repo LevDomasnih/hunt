@@ -35,6 +35,7 @@ import { usefulApp } from './useful';
 import { afishaApp } from './afisha';
 import { partyApp } from './party';
 import { ordersApp, orderDraft } from './orders';
+import { contactLinksApp, pendingClink } from './contactlinks';
 import { recomputeStage, stageSummary, SUMMARY_SQL, stateDates, extensionDates, closedGuard, appStage, toggleTermDate, toggleTermCheck } from './stage';
 
 export interface AppUser { id: string; display_name: string; lang: string; tg_user_id: number | null; link_gen: number; scope?: { sid: string; role: string } }
@@ -224,12 +225,14 @@ async function state(req: Request, env: Env, user: AppUser): Promise<Response> {
     };
   });
 
+  // ?l=c_<token> / ci_<id> (startapp of a contact link): the Mini App opens its add screen with pending_clink.url.
+  const pending_clink = await pendingClink(env, url.searchParams.get('l'));
   // ?l=<listing id> (bot card "Open" → startapp) resolves the search of that listing.
-  const viaListing = url.searchParams.get('l') && !wantSid
+  const viaListing = url.searchParams.get('l') && !pending_clink && !wantSid
     ? (await DB.prepare('SELECT search_id FROM listings WHERE id=?').bind(url.searchParams.get('l')).first<{ search_id: string }>())?.search_id
     : null;
   const sid = wantSid ?? viaListing ?? (searches.length === 1 ? searches[0].id : null);
-  if (!sid) return json({ user: me, searches, search: null, photo_token });
+  if (!sid) return json({ user: me, searches, search: null, photo_token, pending_clink });
   const summary = searches.find((x) => x.id === sid);
   if (!summary) throw new HttpError(403, 'not_member');
   const role = summary.role;
@@ -368,6 +371,7 @@ async function state(req: Request, env: Env, user: AppUser): Promise<Response> {
     agent_client: rawSearch?.agent_client ?? null, // claude-code | codex (X-Hunt-Client of the owner's plugin)
     agent_version: rawSearch?.agent_version ?? null, // x.y.z of the owner's plugin (X-Hunt-Version), null before 0.2.0
     photo_token,
+    pending_clink,
   });
 }
 
@@ -528,6 +532,8 @@ export async function handleApp(req: Request, env: Env, path: string): Promise<R
 
   // Wave 10: orders from suppliers (/app/api/shop, orders, order, order-*).
   if (path === '/app/api/shop' || path === '/app/api/orders' || path === '/app/api/order' || path.startsWith('/app/api/order-')) { const r = await ordersApp(req, env, path, user); if (r) return r; }
+  // Contact links: clink-create, clinks, clink-revoke, clink-preview, clink-import.
+  if (path === '/app/api/clinks' || path.startsWith('/app/api/clink-')) { const r = await contactLinksApp(req, env, path, user); if (r) return r; }
 
   if (path === '/app/api/listing' && req.method === 'GET') {
     const lid = new URL(req.url).searchParams.get('id') ?? '';
@@ -1254,6 +1260,8 @@ export async function handleApp(req: Request, env: Env, path: string): Promise<R
     if (target.role === 'owner') throw new HttpError(400, 'owner', 'The owner cannot be removed');
     await DB.batch([
       DB.prepare('DELETE FROM members WHERE search_id=? AND user_id=?').bind(b.search_id, b.user_id),
+      // Contact links the removed member made stop showing the home's contacts.
+      DB.prepare("UPDATE contact_links SET status='revoked', revoked_at=? WHERE search_id=? AND created_by=? AND status='active'").bind(now(), b.search_id, b.user_id),
       // The old member invite is known to the removed person: retire it and issue a fresh one.
       DB.prepare("UPDATE invites SET max_uses=uses WHERE search_id=? AND kind='member'").bind(b.search_id),
       DB.prepare("INSERT INTO invites (code, kind, search_id, created_by, max_uses, created_at) VALUES (?, 'member', ?, ?, 50, ?)").bind(rid(''), b.search_id, user.id, now()),
@@ -1323,7 +1331,7 @@ async function mediaAllowed(env: Env, uid: string, key: string, scopeSid: string
 const SCOPE_ID_TABLE: Record<string, string> = {
   '/app/api/expense-delete': 'expenses', '/app/api/doc-link': 'documents', '/app/api/doc-send': 'documents', '/app/api/dir-delete': 'directory',
   '/app/api/place': 'places', '/app/api/bike-pay': 'bikes', '/app/api/bike-check': 'bikes', '/app/api/item-delete': 'items',
-  '/app/api/listing': 'listings', '/app/api/location': 'listings',
+  '/app/api/listing': 'listings', '/app/api/location': 'listings', '/app/api/clink-revoke': 'contact_links',
 };
 
 /**

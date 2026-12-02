@@ -81,6 +81,11 @@ async def search_digest(search_id: str, since: int | None = None, advance: bool 
     or advance=false to peek without moving the remembered cursor.
 
     Returns {cursor, previous_cursor, events:[{id, kind, ref, actor, data, at}]}.
+
+    kind "instruction" = a task from a member; data.kind says which (all kinds: skill hunt, "Humans first"), e.g.
+    "dir_message" (write to a directory entry: a normal approved draft) or "clink_consent" (a member shares a private
+    person's contact by a link: draft_create the question to that person in their language, normal approval, never
+    sent without the human's yes; after the person answers, contact_link_consent with link_id / item_id from data).
     """
     key = _cursor_key(search_id)
     prev = since if since is not None else int(_base.load_config().get("digest_cursors", {}).get(key, 0))

@@ -10,6 +10,7 @@ import { withStage } from './stage';
 import { handlePartyPage } from './party';
 import { handleImgProxy, handleEventPage } from './imgproxy';
 import { health } from './updates';
+import { handleContactPage } from './contactlinks';
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -29,6 +30,11 @@ export default {
       if (path.startsWith('/e/')) {
         await rateLimit(env, 'evpage', req.headers.get('cf-connecting-ip') ?? 'local', 300);
         return await handleEventPage(req, env, path);
+      }
+      // Contact links: the public page, its JSON for other Hunt servers and their "added" report (limits per link inside).
+      if (path.startsWith('/c/')) {
+        await rateLimit(env, 'clink-page', req.headers.get('cf-connecting-ip') ?? 'local', 300);
+        return await handleContactPage(req, env, path);
       }
       if (path.startsWith('/img/')) {
         await rateLimit(env, 'img', req.headers.get('cf-connecting-ip') ?? 'local', 1200);

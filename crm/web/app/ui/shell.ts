@@ -8,6 +8,7 @@ import { shortTitle } from '../core/format.js';
 import { t } from '../core/i18n.js';
 import { go } from '../core/routing.js';
 import { hap, openSheet } from '../core/store.js';
+import { CL_SCREENS } from '../home/clinks.js';
 import { homeListing, nightMode } from '../home/homemode.js';
 import { ordTone } from '../orders/orders.js';
 import { chArchRoute } from '../screens/chats.js';
@@ -29,7 +30,8 @@ export function toneFor(screen: string, arg?: string): string {
   if (screen === 'money') return 'money';
   if (screen === 'more') return 'more';
   if (screen === 'access') return ['sees', 'off', 'receipt'].includes(arg) ? 'grey' : arg === 'limit' ? 'money' : 'access';
-  if (screen === 'agent') return 'access'; // "Подключить агента": sky like connecting the chats
+  if (screen === 'agent') return 'access';
+  if (CL_SCREENS.has(screen)) return 'more'; // contact links: the sky of Ещё (design/mockup-v9) // "Подключить агента": sky like connecting the chats
   if (screen === 'chats' && arg && d.me?.role === 'owner' && (d.drafts ?? []).some((x) => x.contact_id === arg)) return 'access';
   if (screen === 'chats' && homeMode()) return chArchRoute(arg) ? 'grey' : 'access'; // wave 8.3: the home's chats sky, the archive calm grey
   if (ORD_SCREENS.has(screen)) return ordTone(screen, arg); // wave 10: lilac, the fish shop sky

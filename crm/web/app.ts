@@ -22,6 +22,7 @@ import { Home } from './app/home/house.js';
 import { Money } from './app/home/money.js';
 import { Moveout, NextScreen, Relet } from './app/home/moveout.js';
 import { Onsite } from './app/home/onsite.js';
+import { CL_SCREENS, ClinkAdd, Clinks, SharePerson, SharePick, ShareReady, ShareWhat, clinkAddPath, normLink } from './app/home/clinks.js';
 import { Directory, Person } from './app/home/people.js';
 import { Power } from './app/home/power.js';
 import { Split } from './app/home/rooms.js';
@@ -62,6 +63,7 @@ DETAIL.add('party'); DETAIL.add('party-edit'); // wave 9
 for (const k of ORD_SCREENS) DETAIL.add(k); // wave 10
 DETAIL.add('access');
 DETAIL.add('agent');
+for (const k of CL_SCREENS) DETAIL.add(k); // contact links (design/mockup-v9)
 function App() {
   useStore();
   const wide = useWide();
@@ -69,12 +71,20 @@ function App() {
   useEffect(() => {
     const r = route;
     if (r.screen === 'picker' || r.screen === 'newproject') { if (!S.data) load(null); return; }
+    if (r.sid && S.pendingClink && r.screen === 'today') { const u = S.pendingClink; S.pendingClink = null; go(clinkAddPath(u, r.sid), true); return; }
     if (r.sid) { if (S.data?.search?.id !== r.sid) load(r.sid); return; }
     (async () => {
+      // contact links: #/clink?u=<url>, or the deep link c_<token> / ci_<id> that the server answers with pending_clink.url (?l=)
       const lid = r.legacy && r.screen === 'listing' ? r.arg : startParam;
       await load(null, { listing: lid });
       const d = S.data;
       if (!d) return;
+      const clink = r.screen === 'clink' ? normLink(r.arg ?? '') : d.pending_clink?.url ?? null;
+      const csid = d.search?.id ?? (d.searches?.length === 1 ? d.searches[0].id : null);
+      if (clink && (r.screen === 'clink' || r.screen === 'start')) {
+        if (csid) { go(clinkAddPath(clink, csid), true); return; }
+        if (d.searches?.length > 1) { S.pendingClink = clink; go('/searches', true); return; } // pick the project first, then the add screen
+      }
       if (d.search) {
         const target = r.legacy && r.screen === 'plan' ? 'plan' : lid && d.listings.some((l) => l.id === lid) ? `listing/${encodeURIComponent(lid)}` : 'today';
         go(`/s/${d.search.id}/${target}`, true);
@@ -102,7 +112,7 @@ function App() {
   if (S.error && (!d || (route.sid && d.search?.id !== route.sid))) {
     const msg = S.error.status === 401 ? t('err_auth') : S.error.code === 'not_member' ? t('err_member') : t('err_generic');
     view = html`<main class="screen no-nav"><div class="center-msg"><p class="h2">Hunt</p><p>${msg}</p><button class="btn accent" onClick=${() => load(route.sid ?? null)}>${t('retry')}</button></div></main>`;
-  } else if (!d || (route.sid && d.search?.id !== route.sid) || route.screen === 'start') {
+  } else if (!d || (route.sid && d.search?.id !== route.sid) || route.screen === 'start' || route.screen === 'clink') {
     view = html`<main class="screen no-nav"><div class="head"><div><p class="kicker">&nbsp;</p><div class="skeleton" style="height:30px;width:60%;border-radius:10px"></div></div></div><${Skeletons} /></main>`;
   } else if (route.screen === 'newproject') {
     view = html`<${NewProject} />`;
@@ -176,6 +186,12 @@ function App() {
       path: () => html`<${PathScreen} />`, // wave 6 · A
       access: () => html`<${AccessScreen} key=${a ?? ''} arg=${a} />`,
       agent: () => html`<${AgentScreen} />`,
+      share: () => html`<${SharePick} key=${a ?? ''} arg=${a} />`, // contact links (design/mockup-v9)
+      'share-person': () => html`<${SharePerson} key=${a ?? ''} arg=${a} />`,
+      'share-what': () => html`<${ShareWhat} />`,
+      'share-ready': () => html`<${ShareReady} key=${a ?? ''} arg=${a} />`,
+      clinks: () => html`<${Clinks} />`,
+      'clink-add': () => html`<${ClinkAdd} key=${a ?? ''} arg=${a} />`,
       more: () => html`<${MoreScreen} />`,
       archive: () => html`<${Archive} />`,
     };

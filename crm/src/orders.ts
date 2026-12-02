@@ -27,7 +27,7 @@ const VOTERS: Role[] = ['owner', 'member'];
 const READERS: Role[] = ['owner', 'member', 'viewer'];
 export const ACTIVE = ['opened', 'draft', 'sent', 'confirmed'];
 const ACTIVE_SQL = ACTIVE.map((s) => `'${s}'`).join(',');
-const KINDS = ['fruit', 'fish', 'other'];
+export const KINDS = ['fruit', 'fish', 'other'];
 const CHANNELS = ['whatsapp', 'telegram', 'phone'];
 const MAX_LINES = 80;
 const USUAL_MIN = 2; // in this many delivered orders = "ваше обычное"
