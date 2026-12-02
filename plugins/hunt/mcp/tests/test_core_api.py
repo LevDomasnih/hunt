@@ -535,7 +535,7 @@ def test_wave3_tools_registered():
     assert {
         "contact_get", "contact_note_add", "rooms_set", "money_mode_set", "power_get", "power_reading_set", "moveout_set", "moveout_get",
         "relet_set", "relet_lead_set", "directory_get", "dir_entry_set", "dir_group_add", "travel_times_set", "travel_times_refresh", "region_districts",
-        "contact_links_get", "contact_link_consent", "contact_link_import",
+        "contact_links_get", "contact_link_create", "contact_link_consent", "contact_link_import",
     } <= names
 
 
@@ -644,6 +644,21 @@ def test_contact_links_get_and_consent(configured):
         run(home.contact_link_consent("s1", "cl_1", "ci_1", "asked"))
     with pytest.raises(ToolError, match="item_id"):
         run(home.contact_link_consent("s1", "cl_1", "", "no"))
+
+
+def test_contact_link_create(configured):
+    configured.on("POST", "/api/searches/s1/contact-links", {"ok": True, "link": {"id": "cl_2", "url": "https://h.example/c/abcdefghij12"}})
+    out = run(home.contact_link_create("s1", [{"kind": "dir", "ref_id": "dr_1"}, {"kind": "house", "ref_id": "hc_1", "phone": False}], title="Еда"))
+    assert out["link"]["url"].endswith("/c/abcdefghij12")
+    assert body(configured.last("POST", "/api/searches/s1/contact-links")) == {"sign": True, "title": "Еда", "items": [
+        {"kind": "dir", "ref_id": "dr_1", "prices": True, "phone": True, "consent": None},
+        {"kind": "house", "ref_id": "hc_1", "prices": True, "phone": False, "consent": None}]}
+    with pytest.raises(ToolError, match="items"):
+        run(home.contact_link_create("s1", []))
+    with pytest.raises(ToolError, match="kind"):
+        run(home.contact_link_create("s1", [{"kind": "listing", "ref_id": "x"}]))
+    with pytest.raises(ToolError, match="consent"):
+        run(home.contact_link_create("s1", [{"kind": "dir", "ref_id": "dr_1", "consent": "maybe"}]))
 
 
 CLINK = {"v": 1, "token": "abcdefghij12", "title": "Bukit basics", "note": "  the fish guy is great  ", "created_at": "2026-12-01T10:00:00Z",
