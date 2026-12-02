@@ -91,7 +91,7 @@ Telegram settings (`tg_settings`, global or per account):
 - House: `living_get`, `issue_set`, `house_contact_set`
 - Notify: `notify(search_id, text, to=owner|chat)`
 - Wave 3: `rooms_set` (rent by rooms), `money_mode_set(split|shared)`, `power_get` (downloads members' meter photos to `<config>/meter/`) +
-  `power_reading_set`, `moveout_get` / `moveout_set`, `relet_set`, `relet_lead_set`, `directory_get`, `dir_entry_set`, `dir_group_add`,
+  `power_reading_set`, `moveout_get` / `moveout_set`, `relet_set`, `relet_lead_set`, `directory_get`, `dir_entry_set` (+ `person`: 1 person, 0 business, None inferred), `dir_group_add`,
   `travel_times_set`, `travel_times_refresh(search_id)` (public Valhalla API, ≤ 1 req/s, disk cache `<config>/valhalla_cache.json`,
   × city `travel.rush_factor`), `region_districts(path, lat?, lng?)` (areas from `districts.yaml`, point-in-polygon on `districts.geojson`)
 - Wave 5: `surf_forecast(search_id, refresh=false)` (today's spots near the home, stars, best window, wind),
@@ -135,6 +135,7 @@ Telegram settings (`tg_settings`, global or per account):
   renthub.in.th; otherwise JSON-LD → embedded app JSON → og: tags → same-site links. Same politeness as
   `event_source_read` (robots.txt with wildcards, noindex, ≤ 1 request/s per host, 6 h cache in the same file); sites in
   `BLOCKED_SITES` and pages answering 401/403/429/bot challenge come back as `skipped: "blocked"` (open by hand)
+- Contact links: `contact_links_get(search_id)` (links the home shares by `/c/<token>`: items, consent, opens, adds), `contact_link_create(search_id, items, title?, note?, sign=true)` (a member asked to share: the same link as Контакты → Поделиться, after their yes), `contact_link_consent(search_id, link_id, item_id, yes|no)` (a private person's own answer to a `clink_consent` instruction), `contact_link_import(search_id, url, prices=true, dry_run=false)` (a link a member forwarded; `dry_run=true` reads its public `<url>.json` first: this server directly, another Hunt server as a public https page ≤ 1 MB; import only after the member's yes)
 - Regions: `region_list()`, `region_get(path)` (country → city merge, city wins; `district_list`;
   `bali/bukit/<district>` adds `district`), `region_doc(path, name)` (`rules.md`, `market.md`,
   `contract.md`, `scam.md`, `checklist.yaml`, `sources.yaml`, `visa.md`, `emergency.yaml`, `districts.yaml`, `calendar.yaml`, `places.yaml`, `useful.yaml`, `events.yaml`, `templates/<lang>/<file>.md`; city first, then country)

@@ -151,6 +151,32 @@ export interface ContactChannelsRow {
   display: string | null;
 }
 
+export interface ContactLinkItemsRow {
+  id: string;
+  link_id: string;
+  kind: string;
+  ref_id: string;
+  prices: number;
+  phone: number;
+  consent: string | null;
+  sort: number;
+}
+
+export interface ContactLinksRow {
+  id: string;
+  token: string;
+  search_id: string;
+  created_by: string;
+  title: string | null;
+  note: string | null;
+  sign: number;
+  status: string;
+  opens: number;
+  adds: number;
+  created_at: string;
+  revoked_at: string | null;
+}
+
 export interface ContactsRow {
   id: string;
   name: string | null;
@@ -218,6 +244,7 @@ export interface DirectoryRow {
   sort: number;
   created_by: string;
   updated_at: string;
+  person: number | null;
 }
 
 export interface DocumentsRow {

@@ -8,6 +8,9 @@ export interface Route { screen: string; key: string; sid?: string; arg?: string
 export function parseHash(): Route {
   let h = location.hash.slice(1);
   h = h.split(/[&?]?tgWebApp/)[0];
+  // contact links: #/clink?u=<url> opens the add screen of a friend's link (clinks.ts)
+  const cl = h.match(/^\/clink\?u=([^&]*)/);
+  if (cl) { let u = cl[1]; try { u = decodeURIComponent(u); } catch { /* keep */ } return { screen: 'clink', arg: u, key: 'clink:' + u }; }
   try { h = decodeURIComponent(h); } catch { /* keep */ }
   if (!h || h === '/') return { screen: 'start', key: 'start' };
   if (!h.startsWith('/')) return h === 'plan' ? { screen: 'plan', legacy: true, key: h } : { screen: 'listing', arg: h, legacy: true, key: h };

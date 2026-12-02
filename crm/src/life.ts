@@ -337,12 +337,16 @@ export async function setDirEntry(env: Env, s: { id: string; dir_groups?: string
   const lng = v('lng') == null || v('lng') === '' ? null : Number(v('lng'));
   const subtitle = txt(v('subtitle'), 120);
   noSecrets('The contact', subtitle ?? '', name);
+  // Contact links: 1 = a private person (their number goes out only with consent), 0 = a business, NULL = infer.
+  const pv = v('person');
+  if (pv != null && pv !== '' && ![0, 1, true, false, '0', '1'].includes(pv)) throw new HttpError(400, 'bad_person', 'person must be 0, 1 or null');
+  const person = pv == null || pv === '' ? null : pv === true || Number(pv) === 1 ? 1 : 0;
   const did = old?.id ?? rid('dr_');
-  await env.DB.prepare(`INSERT INTO directory (id, search_id, grp, name, subtitle, channel, address, phone, map_url, lat, lng, icon, sort, created_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  await env.DB.prepare(`INSERT INTO directory (id, search_id, grp, name, subtitle, channel, address, phone, map_url, lat, lng, icon, sort, created_by, updated_at, person) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET grp=excluded.grp, name=excluded.name, subtitle=excluded.subtitle, channel=excluded.channel, address=excluded.address, phone=excluded.phone,
-    map_url=excluded.map_url, lat=excluded.lat, lng=excluded.lng, icon=excluded.icon, sort=excluded.sort, updated_at=excluded.updated_at`)
+    map_url=excluded.map_url, lat=excluded.lat, lng=excluded.lng, icon=excluded.icon, sort=excluded.sort, updated_at=excluded.updated_at, person=excluded.person`)
     .bind(did, s.id, grp, name, subtitle, channel, address, phone, mapUrl, Number.isFinite(lat as number) ? lat : null, Number.isFinite(lng as number) ? lng : null,
-      /^[a-z0-9-]{1,30}$/.test(String(v('icon') ?? '')) ? v('icon') : null, Number(v('sort')) || 0, old?.created_by ?? actor, now()).run();
+      /^[a-z0-9-]{1,30}$/.test(String(v('icon') ?? '')) ? v('icon') : null, Number(v('sort')) || 0, old?.created_by ?? actor, now(), person).run();
   if (!old) await event(env, s.id, 'directory', did, actor, { name, grp });
   return env.DB.prepare('SELECT * FROM directory WHERE id=?').bind(did).first<any>();
 }

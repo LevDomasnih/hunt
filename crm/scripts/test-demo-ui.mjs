@@ -28,7 +28,7 @@ const ok = (c, name, x = '') => { if (c) pass++; else { fail++; console.log(`FAI
 const demo = JSON.parse(readFileSync(join(PUB, 'demo-home', 'demo.json'), 'utf8'));
 const sids = [...new Set(Object.keys(demo).map((k) => (k.match(/[?&]s=(s_[a-z0-9]+)/) ?? [])[1]).filter(Boolean))];
 const SCREENS = ['today', 'listings', 'map', 'plan', 'chats', 'money', 'afisha', 'more', 'orders', 'shop', 'basket', 'deal', 'docs', 'house', 'people',
-  'surf', 'calendar', 'bikes', 'agent', 'access', 'path', 'useful', 'guide'];
+  'surf', 'calendar', 'bikes', 'agent', 'access', 'path', 'useful', 'guide', 'directory', 'share', 'share-what', 'clinks', 'clink-add'];
 // Errors that are not the app's: the map's tiles and sprites cut off by leaving a screen fast, blocked third-party fonts.
 const NOISE = /AbortError|signal is aborted|AJAXError|tiles\.openfreemap|fonts\.(googleapis|gstatic)|Failed to load resource/;
 
@@ -44,6 +44,7 @@ try {
     await page.goto(`${BASE}/app`);
     await page.evaluate(() => sessionStorage.setItem('hunt.demo', '1'));
     await page.goto(`${BASE}/app#/searches`);
+    await page.reload(); // goto with only a new hash does not reload, and demo mode is read at start
     await page.waitForFunction(() => (document.querySelector('#root')?.textContent ?? '').length > 20, null, { timeout: 15000 });
     ok(sids.length >= 2, `${label}: the demo has projects`, sids);
     const empty = [];
@@ -51,8 +52,12 @@ try {
       for (const sc of SCREENS) {
         await page.evaluate((h) => { location.hash = h; }, `/s/${sid}/${sc}`);
         await page.waitForTimeout(250);
-        const n = await page.evaluate(() => (document.querySelector('#root')?.textContent ?? '').trim().length);
-        if (n < 10) empty.push(`${sid}/${sc}`);
+        // something = text in the screen itself (the header alone or a lone skeleton is not), and not the "Не получилось" card
+        const bad = await page.evaluate(() => {
+          const txt = ((document.querySelector('#root main') ?? document.querySelector('#root'))?.textContent ?? '').trim();
+          return txt.length < 10 || txt.includes('Не получилось') ? txt.slice(0, 40) || 'empty' : null;
+        });
+        if (bad) empty.push(`${sid}/${sc}: ${bad}`);
       }
     }
     await page.evaluate(() => { location.hash = '/new'; });

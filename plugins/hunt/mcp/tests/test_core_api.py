@@ -535,6 +535,7 @@ def test_wave3_tools_registered():
     assert {
         "contact_get", "contact_note_add", "rooms_set", "money_mode_set", "power_get", "power_reading_set", "moveout_set", "moveout_get",
         "relet_set", "relet_lead_set", "directory_get", "dir_entry_set", "dir_group_add", "travel_times_set", "travel_times_refresh", "region_districts",
+        "contact_links_get", "contact_link_create", "contact_link_consent", "contact_link_import",
     } <= names
 
 
@@ -618,6 +619,106 @@ def test_directory_tools(configured):
     run(home.dir_entry_set("s1", "dr_1", delete=True))
     configured.on("POST", "/api/searches/s1/directory-groups", {"groups": [{"key": "g1", "name": "Kids"}]})
     assert run(home.dir_group_add("s1", "Kids"))["groups"][0]["name"] == "Kids"
+
+
+def test_dir_entry_set_person(configured):
+    configured.on("PUT", "/api/searches/s1/directory/dr_1", {"entry": {"id": "dr_1"}})
+    run(home.dir_entry_set("s1", "dr_1", person=1))
+    assert json.loads(configured.last("PUT").content) == {"person": 1}
+    run(home.dir_entry_set("s1", "dr_1", person=0, subtitle="from 1.4M/mo"))
+    assert json.loads(configured.last("PUT").content) == {"subtitle": "from 1.4M/mo", "person": 0}
+    run(home.dir_entry_set("s1", "dr_1", subtitle="x"))
+    assert "person" not in json.loads(configured.last("PUT").content)
+    with pytest.raises(ToolError, match="person"):
+        run(home.dir_entry_set("s1", "dr_1", person=2))
+
+
+def test_contact_links_get_and_consent(configured):
+    configured.on("GET", "/api/searches/s1/contact-links", {"links": [{"id": "cl_1", "items": [{"id": "ci_1", "consent": "asked"}]}]})
+    assert run(home.contact_links_get("s1"))["links"][0]["id"] == "cl_1"
+    configured.on("POST", "/api/searches/s1/contact-links/cl_1/consent", {"ok": True})
+    run(home.contact_link_consent("s1", "cl_1", "ci_1", "yes"))
+    req = configured.last("POST", "/api/searches/s1/contact-links/cl_1/consent")
+    assert body(req) == {"item_id": "ci_1", "consent": "yes"} and req.headers["authorization"] == f"Bearer {TOKEN}"
+    with pytest.raises(ToolError, match="consent"):
+        run(home.contact_link_consent("s1", "cl_1", "ci_1", "asked"))
+    with pytest.raises(ToolError, match="item_id"):
+        run(home.contact_link_consent("s1", "cl_1", "", "no"))
+
+
+def test_contact_link_create(configured):
+    configured.on("POST", "/api/searches/s1/contact-links", {"ok": True, "link": {"id": "cl_2", "url": "https://h.example/c/abcdefghij12"}})
+    out = run(home.contact_link_create("s1", [{"kind": "dir", "ref_id": "dr_1"}, {"kind": "house", "ref_id": "hc_1", "phone": False}], title="Еда"))
+    assert out["link"]["url"].endswith("/c/abcdefghij12")
+    assert body(configured.last("POST", "/api/searches/s1/contact-links")) == {"sign": True, "title": "Еда", "items": [
+        {"kind": "dir", "ref_id": "dr_1", "prices": True, "phone": True, "consent": None},
+        {"kind": "house", "ref_id": "hc_1", "prices": True, "phone": False, "consent": None}]}
+    with pytest.raises(ToolError, match="items"):
+        run(home.contact_link_create("s1", []))
+    with pytest.raises(ToolError, match="kind"):
+        run(home.contact_link_create("s1", [{"kind": "listing", "ref_id": "x"}]))
+    with pytest.raises(ToolError, match="consent"):
+        run(home.contact_link_create("s1", [{"kind": "dir", "ref_id": "dr_1", "consent": "maybe"}]))
+
+
+CLINK = {"v": 1, "token": "abcdefghij12", "title": "Bukit basics", "note": "  the fish guy is great  ", "created_at": "2026-12-01T10:00:00Z",
+         "from": {"name": "Anna", "animal": None},
+         "items": [{"key": "ci_1", "name": "Fresh Fish", "subtitle": "daily catch", "grp": "food", "person": False, "channel": "whatsapp",
+                    "address": "+62 811 1", "phone": "+62 811 1",
+                    "supplier": {"name": "Fresh Fish", "currency": "IDR", "price_at": "2026-11-30",
+                                 "items": [{"name_id": "ikan", "name_ru": "Тунец", "price": 90000, "unit": "kg"}, {"name_id": "udang", "price": float("nan")}]}},
+                   {"key": "ci_2", "name": "Wayan", "subtitle": "cleaning 150k", "grp": "home", "person": True, "phone": None, "supplier": None},
+                   "junk", {"key": "ci_3", "name": "   "}]}
+
+
+def test_contact_link_import_dry_run_reads_the_public_list(configured):
+    seen = []
+
+    def page(req):
+        seen.append(req)
+        return httpx.Response(200, content=json.dumps(CLINK, allow_nan=True).encode(), headers={"content-type": "application/json; charset=utf-8"})
+
+    configured.on("GET", "/c/abcdefghij12.json", page)
+    # another Hunt server: public https, no agent token
+    out = run(home.contact_link_import("s1", " https://Friend.example/c/abcdefghij12/ci_1?x=1 ", dry_run=True))
+    assert str(seen[-1].url) == "https://friend.example/c/abcdefghij12.json" and "authorization" not in seen[-1].headers
+    assert out["url"] == "https://friend.example/c/abcdefghij12" and out["from"] == "Anna" and out["note"] == "the fish guy is great"
+    assert out["count"] == 2 and [i["name"] for i in out["items"]] == ["Fresh Fish", "Wayan"]
+    sup = out["items"][0]["supplier"]
+    assert sup["items"] == 2 and sup["sample"][0] == {"name": "Тунец", "price": 90000, "unit": "kg"} and "price" not in sup["sample"][1]
+    assert out["items"][1]["person"] is True and "phone" not in out["items"][1]
+    assert not [r for r in configured.requests if r.method == "POST"]
+    # our own server: read directly, still without the token
+    run(home.contact_link_import("s1", URL + "/c/abcdefghij12.json", dry_run=True))
+    assert str(seen[-1].url) == URL + "/c/abcdefghij12.json" and "authorization" not in seen[-1].headers
+
+
+def test_contact_link_import_revoked_missing_and_bad_links(configured):
+    configured.on("GET", "/c/revokedtoken1.json", {"error": "revoked", "from": {"name": "Anna"}}, status=410)
+    out = run(home.contact_link_import("s1", URL + "/c/revokedtoken1", dry_run=True))
+    assert out["revoked"] is True and out["from"] == "Anna"
+    assert run(home.contact_link_import("s1", "https://friend.example/c/revokedtoken1", dry_run=True))["revoked"] is True
+    with pytest.raises(ToolError, match="404"):
+        run(home.contact_link_import("s1", URL + "/c/unknowntoken1", dry_run=True))
+    configured.on("GET", "/c/notalisttoken.json", {"hello": "world"})
+    with pytest.raises(ToolError, match="payload v1"):
+        run(home.contact_link_import("s1", URL + "/c/notalisttoken", dry_run=True))
+    for bad in ("https://friend.example/p/abcdefghij12", "https://friend.example/c/short", "ftp://friend.example/c/abcdefghij12",
+                "https://user:pw@friend.example/c/abcdefghij12", "https://friend.example/c/ABCDEFGHIJ12"):
+        with pytest.raises(ToolError, match="Not a Hunt contact link"):
+            run(home.contact_link_import("s1", bad))
+    with pytest.raises(ToolError, match="public https"):
+        run(home.contact_link_import("s1", "http://192.168.1.5/c/abcdefghij12", dry_run=True))
+    assert not [r for r in configured.requests if r.method == "POST"]
+
+
+def test_contact_link_import_posts_the_link(configured):
+    configured.on("POST", "/api/searches/s1/contact-links/import", {"ok": True, "added": 2, "updated": 1, "entries": []})
+    out = run(home.contact_link_import("s1", "https://friend.example/c/abcdefghij12/ci_1"))
+    assert out["added"] == 2
+    assert body(configured.last("POST")) == {"url": "https://friend.example/c/abcdefghij12", "prices": True}
+    run(home.contact_link_import("s1", "https://friend.example/c/abcdefghij12", prices=False))
+    assert body(configured.last("POST")) == {"url": "https://friend.example/c/abcdefghij12", "prices": False}
 
 
 def test_travel_times_refresh_uses_valhalla_cache_and_rush(configured, monkeypatch):

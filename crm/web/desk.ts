@@ -11,13 +11,13 @@ import { pref, inTG } from './app/core/env.js';
 import { money, dfmt, fmtTime, fmtDM, fmtDayMonth, wdShort, dayKey, firstName, shortTitle, km, channelName } from './app/core/format.js';
 import { LANG, t, cap, pl, L } from './app/core/i18n.js';
 import { go, sp, back, openLink } from './app/core/routing.js';
-import { S, emit, toast, hap, openSheet } from './app/core/store.js';
+import { S, emit, toast, hap, openSheet, useStore } from './app/core/store.js';
 import { docTitle, docSub } from './app/home/docs.js';
 import { skel, msgCard, hm, copyText, regionPack } from './app/home/helpers.js';
 import { homeMode, homeListing, homePhase, homeStage, hmStay, hmDays, hmToday, hmName, useEventPlan } from './app/home/homemode.js';
 import { dealPaid } from './app/home/money.js';
 import { useSurf, surfBest, sfH, briefMentionsSurf } from './app/home/surf.js';
-import { Good, Receipt, useOrders, ordSup, ordShelf, ordBasket, ordSetQty, ordName, ordShort, ordPrice, ordBadge, ordRot, ordTab, ordCan, ordAgain, ordLast, ordMoney, ordFlushAll } from './app/orders/orders.js';
+import { Good, Receipt, OR, ordSupOfDir, useOrders, ordSup, ordShelf, ordBasket, ordSetQty, ordName, ordShort, ordPrice, ordBadge, ordRot, ordTab, ordCan, ordAgain, ordLast, ordMoney, ordFlushAll } from './app/orders/orders.js';
 import { sortedThreads, thArchived, chArchRoute, homeThreads, archThreads, archNew, homeRow, waitingUs, channelsOf, contactName } from './app/screens/chats.js';
 import { loadML, mapStyle } from './app/screens/map.js';
 import { vStatus } from './app/screens/plan.js';
@@ -29,6 +29,7 @@ import { demoOn, demoStart, demoStop } from './demo.js';
 import * as ax from './access.js';
 import { loadAccess, canAccess } from './access.js';
 import { DeskAgent } from './agent.js'; // "Подключить агента" on the desk (design/desktop/agent-desk-*)
+import * as cl from './app/home/clinks.js'; // contact links on the desk (design/desktop/png/share)
 
 /** A price with its unit (22 млн) and its parts for the big figures. */
 const prc = (l) => (l?.price != null ? money(l.price, l.currency) : '');
@@ -801,6 +802,12 @@ export function Desk({ route, view }) {
     shop: () => (a === 'services' ? null : [html`<${DeskShop} arg=${a} />`, html`<${ShopDevice} desk=${desk} arg=${a} />`]),
     access: () => (a === 'limit' || !canAccess() ? null : [html`<${DeskAccess} key=${a ?? ''} arg=${a} />`, html`<${AccessDevice} arg=${a} desk=${desk} />`]),
     agent: () => [html`<${DeskAgent} />`, dev0()],
+    share: () => (cl.canShare() ? [html`<${DeskShare} key=${a ?? ''} arg=${a} />`, html`<${ShareDevice} desk=${desk} />`] : null),
+    'share-what': () => (cl.canShare() ? [html`<${DeskShare} />`, html`<${ShareDevice} desk=${desk} />`] : null),
+    'share-person': () => (cl.canShare() ? [html`<${DeskSharePerson} key=${a ?? ''} arg=${a} />`, html`<${PersonDevice} arg=${a} desk=${desk} />`] : null),
+    'share-ready': () => [html`<${DeskLinks} key=${a ?? ''} arg=${a} ready />`, html`<${LinksDevice} arg=${a} ready desk=${desk} />`],
+    clinks: () => [html`<${DeskLinks} />`, html`<${LinksDevice} desk=${desk} />`],
+    'clink-add': () => (cl.canShare() ? [html`<${DeskClinkAdd} key=${a ?? ''} arg=${a} />`, html`<${AddDevice} arg=${a} desk=${desk} />`] : null),
     docs: () => [html`<${DeskDocs} />`, html`<${Device} desk=${desk} title=${(d.documents ?? []).some((x) => x.status !== 'have') ? L('Не всё собрано', 'Not all collected') : L('Бумаги в порядке', 'Papers in order')} sub=${L('номера паспортов я не храню', 'I keep no passport numbers')} />`],
   }[screen]?.() ?? null;
   return html`<div class=${'dk' + (own && !own[1] ? ' two' : '')} data-screen=${screen}>
@@ -810,6 +817,248 @@ export function Desk({ route, view }) {
     ${own ? own[1] : dev0()}
     <div class="dk-bar"><${HuntMark} /><span class="grow">${n ? L('Hunt ждёт тебя', 'Hunt waits for you') : agoWord(desk?.agent_seen_at)}</span>${n > 0 && html`<i>${n}</i>`}<${Ask} ph=${L('Скажи Hunt', 'Tell Hunt')} /></div>
   </div>`;
+}
+
+// ---------------------------------------------------------------- contact links (design/desktop/png/share, src/share-desk.js)
+/** The phone flow of clinks.ts in two columns: the pick and "what friends see" side by side, the private person's choice and the
+ *  printed link as the ticket out of the device, "Мои ссылки" next to it; the friend's side shows what comes and the ticket adds it. */
+const clGo = (screen, arg?) => go(sp(screen, arg), true);
+function ClHead({ title, sm = false }) {
+  return html`<div class="dk-clh"><button class="round" aria-label=${t('back')} onClick=${back}><${Icon} n="arrow-left" /></button><${Typed} lines=${[title]} as="h1" cls=${'dk-say' + (sm ? ' dk-clsm' : '')} /></div>`;
+}
+/** The ticket out of the device's slot: a stub with the fact (or none: the printed link) and the decision. */
+function ClTicket({ stub = null, rc = false, label, children }) {
+  return html`<div class="dk-tkw dk-cltkw"><section class=${'dk-tk dk-cltk' + (rc ? ' rc' : '') + (stub ? '' : ' nostub')} aria-label=${label ?? L('Решение', 'Decision')}>
+    ${stub && html`<div class="dk-stub">${stub}</div>`}<div class="dk-tk-in">${children}</div></section></div>`;
+}
+const ClCol = ({ children }) => html`<div class="dk-main dk-col" tabindex="-1"><div class="dk-colin"><button class="round dk-back" aria-label=${t('back')} onClick=${back}><${Icon} n="arrow-left" /></button>${children}</div></div>`;
+/** The directory in pick mode (left column of D1 and D2). Ticking a private person opens their ticket at once. */
+function ClPick({ sel = null, foot = null }) {
+  const f = cl.flow();
+  const groups = cl.pickGroups();
+  const toggle = (id) => {
+    hap.sel();
+    const on = f.picked.includes(id), e = cl.entryById(id);
+    f.picked = on ? f.picked.filter((x) => x !== id) : [...f.picked, id];
+    if (on) { delete f.choice[id]; f.seen = f.seen.filter((x) => x !== id); }
+    if (!on && e && cl.isPerson(e)) clGo('share-person', id);
+    else if (on && sel === id) clGo('share');
+    emit();
+  };
+  return html`<section class="dk-cll">
+    <${ClHead} title=${L('Чем поделиться', 'What to share')} />
+    <p class="dk-clsub">${L('Друзья откроют ссылку, увидят карточки и добавят их к себе в Hunt', 'Friends open the link, see the cards and add them to their Hunt')}</p>
+    <div class="dk-cllist dk-scroll">${groups.length ? html`<${cl.PickList} groups=${groups} picked=${f.picked} onToggle=${toggle} desk sel=${sel} />`
+      : html`<p class="dk-none">${L('В Контактах пока пусто: делиться нечем', 'Contacts are empty: nothing to share yet')}</p>`}</div>
+    <div class="dk-clfoot">${foot}</div>
+  </section>`;
+}
+/** D1 · what to share + what friends will see; the black pill makes the link (a private person not asked yet opens their ticket first). */
+function DeskShare({ arg }: { arg?: string }) {
+  useStore();
+  useOrders(true);
+  const f = cl.seedFlow(arg);
+  const [edit, setEdit] = useState('');
+  const [busy, setBusy] = useState(false);
+  const list = cl.pickedEntries();
+  const title = f.title ?? cl.defTitle(list);
+  const undecided = list.filter((e) => cl.isPerson(e) && !f.seen.includes(String(e.id)));
+  const make = async () => {
+    if (undecided[0]) { clGo('share-person', undecided[0].id); return; }
+    if (!title.trim()) { setEdit('title'); return; }
+    setBusy(true);
+    try { const link = await cl.createLink(list, title, f.note); clGo('share-ready', link.id); } catch (e) { cl.oops(e); }
+    setBusy(false);
+  };
+  const pen = (k) => html`<button class="cl-pen" aria-label=${k === 'title' ? L('Изменить название', 'Edit the name') : L('Изменить пару слов', 'Edit the note')} onClick=${() => { hap.sel(); setEdit(edit === k ? '' : k); }}><${Icon} n=${edit === k ? 'check' : 'pencil'} /></button>`;
+  const n = list.length;
+  return html`<div class="dk-main dk-cl">
+    <${BigWord} text=${L('Свои', 'Ours')} cls="dk-clw" />
+    <${ClPick} foot=${html`<button class="btn accent big" disabled=${!n || busy} onClick=${make}><${Icon} n="chain" cls="sm" />${n ? L(`Ссылка на ${cl.contactsN(n)}`, `A link to ${cl.contactsN(n)}`) : L('Выберите контакты', 'Pick contacts')}</button>`} />
+    <section class="dk-clr line">
+      <h2 class="dk-clh2">${L('Что увидят друзья', 'What friends will see')}</h2>
+      ${n ? html`<div class="cl-row cl-static"><span class="grow">${edit === 'title' ? html`<input class="e-input cl-in" aria-label=${L('Название ссылки', 'The link name')} value=${title} maxLength=${80} autoFocus onInput=${(ev) => { f.title = ev.currentTarget.value; emit(); }} onBlur=${() => setEdit('')} onKeyDown=${(ev) => ev.key === 'Enter' && setEdit('')} />`
+          : html`<b>${title || L('Без названия', 'No name')}</b>`}<i>${L('название ссылки', 'the link name')}</i></span>${pen('title')}</div>
+        <${cl.Cap} title=${L('В ссылке', 'In the link')} n=${n} />
+        <${cl.WhatItems} list=${list} onPrices=${emit} onPerson=${(id) => clGo('share-person', id)} />
+        <${cl.Cap} title=${L('От вас', 'From you')} />
+        <div class="cl-row cl-static"><span class="grow">${edit === 'note' ? html`<textarea class="e-input cl-in" rows="3" maxLength=${240} aria-label=${L('Пара слов', 'A few words')} placeholder=${L('Берём тут фрукты каждую неделю', 'We buy fruit here every week')} value=${f.note} autoFocus onInput=${(ev) => { f.note = ev.currentTarget.value; emit(); }} onBlur=${() => setEdit('')}></textarea>`
+          : html`<b class="cl-quote">${f.note.trim() ? `«${f.note.trim()}»` : L('Пара слов от вас', 'A few words from you')}</b>`}<i>${L('пара слов, видна всем', 'a few words, everyone sees them')}</i></span>${pen('note')}</div>
+        <${cl.SignRow} onChange=${emit} />
+        <${cl.Cap} title=${L('Не уйдёт', 'Stays with you')} ic="lock" />
+        <p class="cl-p">${L('Дом, заказы, траты, переписка и ваш телефон', 'The home, orders, spending, chats and your phone')}</p>`
+      : html`<p class="dk-none">${L('Отметьте слева, чем поделиться. Здесь будет то, что увидят друзья', 'Tick what to share on the left. Here is what friends will see')}</p>`}
+    </section>
+  </div>`;
+}
+/** The friends' page in miniature (the region colour, as /c/<token> draws it): who shares, the title, the note, the rows. */
+function ClMini() {
+  const f = cl.flow(), list = cl.pickedEntries(), d = D();
+  const me = memberById(d.user.id), name = firstName(d.user.display_name || me?.name);
+  const ask = (e) => cl.isPerson(e) && (f.choice[String(e.id)] ?? 'ask') === 'ask';
+  const shown = list.filter((e) => !ask(e)), later = list.filter(ask);
+  if (!list.length) return html`<p class="dk-dev-s">${L('Отметьте контакты слева: страница соберётся здесь', 'Tick contacts on the left: the page builds up here')}</p>`;
+  const sub = (e) => {
+    const s = ordSupOfDir(e.id), pn = s ? cl.priceN(s.id) : null;
+    if (s && f.prices[String(e.id)] !== false && pn) return [cl.posN(pn), OR.price_at?.[s.id] ? L(`цены от ${fmtDM(OR.price_at[s.id])}`, `prices from ${fmtDM(OR.price_at[s.id])}`) : null].filter(Boolean).join(', ');
+    if (cl.isPerson(e) && f.choice[String(e.id)] === 'none') return [cl.shortSub(e.subtitle), L('без номера', 'no number')].filter(Boolean).join(', ');
+    return e.subtitle ?? '';
+  };
+  return html`<div class="dk-clmini" role="group" aria-label=${L('Так увидят друзья', 'How friends see it')}>
+      <div class="dk-clmini-top"><b>hunt</b><span>${L('Что это', 'What is it')}</span></div>
+      <p class="dk-clmini-from">${f.sign && me ? html`<${Av} m=${me} size=${30} />` : null}<b>${f.sign ? L(`${name} делится`, `${name} shares`) : L('Друг делится', 'A friend shares')}</b></p>
+      <h3>${f.title ?? cl.defTitle(list)}</h3>
+      ${f.note.trim() && html`<p class="dk-clmini-note">«${f.note.trim()}»</p>`}
+      ${shown.length > 0 && html`<div class="dk-clmini-rows">${shown.slice(0, 4).map((e) => html`<div key=${e.id}><${cl.Lead} e=${e} size=${34} /><span class="grow"><b>${e.name}</b>${sub(e) && html`<i>${sub(e)}</i>`}</span></div>`)}
+        ${shown.length > 4 && html`<div><span class="grow"><i>${L(`и ещё ${shown.length - 4}`, `and ${shown.length - 4} more`)}</i></span></div>`}</div>`}
+      <span class="dk-clmini-add"><${Icon} n="plus" cls="sm" />${L('Добавить в Hunt', 'Add to Hunt')}</span>
+    </div>
+    ${later.length > 0 && html`<p class="dk-dev-s">${L(`${later.map((e) => firstName(e.name)).join(', ')}: ${later.length > 1 ? 'появятся' : 'появится'} после «да»`, `${later.map((e) => firstName(e.name)).join(', ')}: after a yes`)}</p>`}`;
+}
+function ShareDevice({ desk }) {
+  return html`<${Device} desk=${desk} log=${false} title=${L('Так увидят друзья', 'How friends see it')} sub=${L('страница по ссылке, без Hunt', 'the page of the link, no Hunt needed')}><${ClMini} /><//>`;
+}
+/** The person of D2: the route's, or in the demo the first private person. */
+const clPerson = (arg) => (arg ? cl.entryById(arg) : null) ?? (demoOn && !arg ? cl.entries().find(cl.isPerson) ?? null : null);
+/** D2 · a private person: the list stays, the choice is the ticket. "Дальше" keeps it, "Отмена" puts back how it was. */
+function DeskSharePerson({ arg }: { arg?: string }) {
+  useStore();
+  const f = cl.demoFill();
+  const e = clPerson(arg), id = e ? String(e.id) : '';
+  const was = useMemo(() => ({ picked: f.picked.includes(id), choice: f.choice[id], seen: f.seen.includes(id) }), [id]);
+  useEffect(() => { if (!e) clGo('share'); }, [!!e]);
+  if (!e) return null;
+  if (!f.picked.includes(id)) f.picked = [...f.picked, id];
+  const c = f.choice[id] ?? 'ask';
+  const set = (k) => { hap.sel(); f.choice[id] = k; emit(); };
+  const next = () => { f.choice[id] = c; if (!f.seen.includes(id)) f.seen = [...f.seen, id]; hap.sel(); clGo('share'); };
+  const cancel = () => {
+    if (was.seen) f.choice[id] = was.choice;
+    else { f.picked = f.picked.filter((x) => x !== id); delete f.choice[id]; }
+    clGo('share');
+  };
+  const ch = e.channel && e.channel !== 'map' ? channelName(e.channel) : null, what = cl.shortSub(e.subtitle);
+  const n = f.picked.length;
+  return html`<div class="dk-main dk-cl">
+    <${BigWord} text=${L('Лично', 'Private')} cls="dk-clw" />
+    <${ClPick} sel=${id} foot=${html`<p class="dk-clsub">${L(`${pl(n, 'Выбран', 'Выбрано', 'Выбрано')} ${cl.contactsN(n)}`, `${cl.contactsN(n)} picked`)}</p>`} />
+    <section class="dk-clr per">
+      <div class="dk-clhero"><${ax.Toy} n=${cl.hcRole(e) === 'cleaning' ? 'broom' : 'phone'} s=${180} x="44%" y=${0} r=${-8} />
+        <${Sticker} text=${L('Личный номер', 'A private number')} cls="ax-sticker dk-clst" /></div>
+      <${ClTicket} label=${e.name} stub=${html`<${Icon} n="user" /><span>${L('частный человек', 'a private person')}</span>`}>
+        <h3>${L(`${e.name} — частный человек`, `${e.name} is a private person`)}</h3>
+        <p class="dk-cltp">${L('Номер увидит любой, у кого окажется ссылка. Ссылку могут переслать дальше ваших друзей', 'Anyone with the link sees the number. The link can travel beyond your friends')}</p>
+        <div class="ax-list" role="radiogroup" aria-label=${e.name}>
+          <${ax.Radio} on=${c === 'ask'} onClick=${() => set('ask')} title=${L('Сначала спросить', 'Ask first')} tag=${L('лучше', 'better')}
+            sub=${L(`Hunt напишет${ch ? ` в ${ch}` : ''}, можно ли дать номер друзьям. В ссылке появится после «да»`, `Hunt asks${ch ? ` on ${ch}` : ''} whether friends may get the number. It shows up after a yes`)} />
+          <${ax.Radio} on=${c === 'yes'} onClick=${() => set('yes')} title=${L('Уже договорились', 'Already agreed')} sub=${L('Номер уйдёт сразу', 'The number goes at once')} />
+          <${ax.Radio} on=${c === 'none'} onClick=${() => set('none')} title=${L('Без номера', 'Without the number')}
+            sub=${L(`Друзья увидят имя${what ? `, «${what}»` : ''} и ваш отзыв. Номер спросят у вас`, `Friends see the name${what ? `, “${what}”` : ''} and your note. They ask you for the number`)} />
+        </div>
+        <div class="dk-acts"><button class="btn accent" data-key="1" onClick=${next}>${L('Дальше', 'Next')}</button><button class="btn surface" data-key="2" onClick=${cancel}>${L('Отмена', 'Cancel')}</button></div>
+      <//>
+    </section>
+  </div>`;
+}
+function PersonDevice({ arg, desk }) {
+  const e = clPerson(arg);
+  if (!e) return html`<${Device} desk=${desk} log=${false} />`;
+  const c = cl.flow().choice[String(e.id)] ?? 'ask', name = firstName(e.name), ch = e.channel && e.channel !== 'map' ? channelName(e.channel) : null, what = cl.shortSub(e.subtitle);
+  if (c === 'ask') return html`<${Device} desk=${desk} log=${false} title=${L(`Спрошу ${name}`, `I ask ${name}`)} sub=${L('если выберешь «Сначала спросить»', 'if you pick “Ask first”')}>
+    <${Lines} title=${L('Как будет', 'How it goes')} list=${[['1', L(`готовлю письмо ${name}${ch ? ` в ${ch}` : ''}`, `I draft a message to ${name}${ch ? ` on ${ch}` : ''}`)], ['2', L('оно уходит с вашего «да»', 'it goes once you approve')], ['3', L(`${name} отвечает «да»`, `${name} says yes`)], ['4', L('номер появляется в ссылке', 'the number shows up in the link')]]} /><//>`;
+  return html`<${Device} desk=${desk} log=${false} title=${c === 'yes' ? L('Номер уйдёт сразу', 'The number goes at once') : L('Без номера', 'Without the number')} sub=${c === 'yes' ? L('вы уже договорились', 'you already agreed') : L('номер спросят у вас', 'they ask you for the number')}>
+    <${Lines} title=${L('Друзья увидят', 'Friends see')} list=${[['1', c === 'yes' ? L('имя и номер', 'the name and the number') : L('имя', 'the name')], ...(what ? [['2', what]] : [])]} /><//>`;
+}
+/** The link open in D3: the route's; on "Мои ссылки" (and in the demo) the newest working one, else the newest. */
+const clLink = (v, arg, ready) => (!v ? null : arg ? v.find((x) => x.id === arg) ?? null : ready && !demoOn ? null : cl.sortLinks(v)[0] ?? null);
+/** D3 · the link is ready (and "Мои ссылки"): the links in the middle, the open one printed as the ticket. */
+function DeskLinks({ arg, ready = false }: { arg?: string; ready?: boolean }) {
+  useOrders(true);
+  const c = cl.useClinks();
+  if (!c.v) return html`<${ClCol}>${c.err ? msgCard(t('err_generic')) : skel(420)}<//>`;
+  const list = cl.sortLinks(c.v), link = clLink(c.v, arg, ready), on = link?.status === 'active';
+  return html`<div class="dk-main dk-cl">
+    <${BigWord} text=${L('Ссылки', 'Links')} cls="dk-clw sm" />
+    <section class="dk-cll">
+      <${ClHead} title=${!ready ? L('Мои ссылки', 'My links') : !link ? L('Ссылка', 'The link') : on ? L('Ссылка готова', 'The link is ready') : L('Ссылку отозвали', 'The link is revoked')} />
+      ${ready && html`<header class="dk-clh2r"><h2>${L('Мои ссылки', 'My links')}</h2><span>${list.length}</span></header>`}
+      <div class="dk-cllist dk-scroll">${list.length ? list.map((k) => html`<${cl.LinkRow} key=${k.id} k=${k} sel=${k.id === link?.id} open=${() => clGo('share-ready', k.id)} />`)
+        : html`<p class="dk-none">${L('Ссылок пока нет. Поделитесь рынком, байками или уборкой: друзья добавят их к себе в Hunt', 'No links yet. Share your market, bikes or cleaner: friends add them to their Hunt')}</p>`}
+        ${list.length > 0 && html`<p class="dk-clsub dk-clnote2">${L('Отозванная ссылка сразу перестаёт открываться. То, что друзья уже добавили, остаётся у них', 'A revoked link stops opening at once. What friends already added stays with them')}</p>`}</div>
+      <div class="dk-clfoot">${cl.canShare() && html`<button class="btn surface big dk-clout" onClick=${() => go(sp('share'))}><${Icon} n="share-2" cls="sm" />${L('Поделиться контактами', 'Share contacts')}</button>`}</div>
+    </section>
+    <section class="dk-clr rc">
+      ${link ? html`<${ClTicket} rc label=${link.title}><${cl.ReadyLines} link=${link} />
+          ${on && html`<div class="dk-acts dk-clacts"><button class="btn accent" data-key="1" onClick=${() => cl.sendLink(link)}><${Icon} n="send" cls="sm" />${L('Отправить', 'Send')}</button><button class="btn surface" data-key="2" onClick=${() => copyText(link.url)}><${Icon} n="copy" cls="sm" />${L('Скопировать', 'Copy')}</button></div>`}<//>
+        <p class="dk-clsub">${on ? L('«Отправить» откроет выбор чата в Telegram', '“Send” opens the Telegram chat picker') : L('Ссылка больше не открывается. То, что друзья уже добавили, осталось у них', 'The link no longer opens. What friends already added stays with them')}</p>`
+        : ready ? html`<p class="dk-none">${L('Такой ссылки нет', 'No such link')}</p>` : null}
+    </section>
+  </div>`;
+}
+function LinksDevice({ arg, ready = false, desk }) {
+  const c = cl.useClinks(), link = clLink(c.v, arg, ready);
+  if (!link) return html`<${Device} desk=${desk} title=${L('Я рядом', 'I am here')} />`;
+  const on = link.status === 'active', n = link.items.length, asked = on ? link.items.filter((it) => it.consent === 'asked') : [];
+  const fresh = Date.now() - Date.parse(link.created_at) < 10 * 60e3;
+  const lines = on ? [[whenShort(link.created_at), L('сделали ссылку', 'the link was made')],
+    link.opens ? [String(link.opens), L(`${pl(link.opens, 'раз', 'раза', 'раз')} открыли, добавили ${link.adds}`, `opened, ${link.adds} added`)] : ['—', L('ещё не открывали', 'not opened yet')],
+    ...(asked.length ? [[html`<${Icon} n="hand" cls="sm" />`, L(`ждём «да» ${asked.map((it) => firstName(cl.itName(it))).join(', ')}`, `waiting for ${asked.map((it) => firstName(cl.itName(it))).join(', ')}`)]] : [])]
+    : [[whenShort(link.revoked_at ?? link.created_at), L('отозвали', 'revoked')], [String(link.adds), L('добавили к себе, у них осталось', 'added it, they keep it')]];
+  return html`<${Device} desk=${desk} log=${false} title=${on ? (fresh ? L('Готово', 'Done') : L('Ссылка работает', 'The link works')) : L('Ссылку отозвали', 'The link is revoked')}
+    sub=${on ? L(`ссылка на ${cl.contactsN(n)}, без дома и денег`, `a link to ${cl.contactsN(n)}, no home and no money`) : L('больше не открывается', 'it no longer opens')} ph=${L('Спроси про ссылки', 'Ask about the links')}>
+    <${Lines} title=${L('По ссылке', 'The link')} list=${lines} /><//>`;
+}
+/** The sender's toy only from this Hunt (another server's picture would tell it who looks), free-standing when there is one. */
+const clToy = (u) => (u && u.startsWith(location.origin + '/toys/') ? u : null);
+const ClAni = ({ src }) => html`<div class="dk-clani"><img src=${src.replace(/-192\.webp$/, '-full-384.webp')} alt="" draggable="false" onError=${(e) => { const i = e.currentTarget; if (i.src !== src) i.src = src; else i.remove(); }} /></div>`;
+/** D4 · the friend's side: what comes in the middle, the note on the right, the ticket adds it. */
+function DeskClinkAdd({ arg }: { arg?: string }) {
+  const url = cl.clinkUrlOf(arg);
+  const pv = cl.usePreview(url);
+  const [prices, setPrices] = useState(true);
+  const [busy, setBusy] = useState(false);
+  if (!url) return html`<${ClCol}><${cl.Paste} onUrl=${(u) => go(cl.clinkAddPath(u), true)} /><//>`;
+  if (!pv || pv.st === 'load') return html`<${ClCol}>${skel(420)}<//>`;
+  if (pv.st === 'err') return html`<${ClCol}><${cl.PrevErr} pv=${pv} onRetry=${() => cl.loadPreview(url)} onPaste=${() => clGo('clink-add', 'paste')} /><//>`;
+  const { link } = pv.p, { sups, fresh, priceAt } = cl.previewParts(pv.p), n = fresh.length || link.items.length;
+  const add = async () => {
+    setBusy(true);
+    try { await cl.importLink(url, prices); } catch (e) { if (e?.status === 410) cl.loadPreview(url); else cl.oops(e); }
+    setBusy(false);
+  };
+  const toys = [...new Set(sups.map((it) => cl.supToy(it.supplier.kind)))].slice(0, 3);
+  const food = link.items.length > 0 && link.items.every((it) => it.grp === 'food');
+  return html`<div class="dk-main dk-cl">
+    <${BigWord} text=${food ? L('Еда', 'Food') : L('Свои', 'Ours')} cls="dk-clw" />
+    <section class="dk-cll">
+      <${ClHead} sm title=${L('Добавить контакты?', 'Add the contacts?')} />
+      <p class="dk-clsub">${[cl.contactsN(link.items.length) + (sups.length ? L(' и прайсы', ' and price lists') : ''), priceAt ? L(`цены от ${fmtDM(priceAt)}`, `prices from ${fmtDM(priceAt)}`) : null].filter(Boolean).join(', ')}</p>
+      ${toys.length > 0 && html`<div class="dk-cltoys">${toys.map((g, i) => html`<${Good} key=${i} slug=${g} size=${i ? 150 : 170} rot=${i % 2 ? 8 : -9} big />`)}</div>`}
+      <h2 class="dk-clh2">${L('Что придёт', 'What comes')}</h2>
+      <div class="dk-cllist dk-scroll">${link.items.length ? link.items.map((it) => { const a = cl.addInfo(it, pv.p, prices); return html`<div key=${it.key} class="cl-row cl-static"><${cl.PayLead} it=${it} /><span class="grow"><b>${it.name}</b><i>${a.sub}</i></span>${a.st}</div>`; })
+        : html`<p class="dk-none">${L('В ссылке пока пусто', 'The link is empty for now')}</p>`}
+        ${priceAt && html`<p class="dk-clsub">${L(`Цены от ${fmtDM(priceAt)}. Пока ссылка жива, их можно обновить ещё раз`, `Prices from ${fmtDM(priceAt)}. While the link lives, you can update them again`)}</p>`}</div>
+    </section>
+    <section class="dk-clr line add">
+      <h2 class="dk-clh2">${link.title}</h2>
+      ${link.note && html`<p class="dk-clbub">«${link.note}»</p>`}
+      <${ClTicket} label=${L('Добавить контакты', 'Add the contacts')} stub=${html`<b>${n}</b><span>${LANG === 'ru' ? pl(n, 'контакт', 'контакта', 'контактов') : pl(n, 'contact', 'contacts')}</span>`}>
+        <p class="dk-cltp">${L('в ваш Hunt', 'to your Hunt')}</p>
+        <h3>${!link.items.length ? L('В ссылке пока пусто', 'The link is empty for now') : fresh.length ? L(`Добавить ${cl.contactsN(fresh.length)}?`, `Add ${cl.contactsN(fresh.length)}?`) : L(`Обновить ${cl.contactsN(link.items.length)}?`, `Update ${cl.contactsN(link.items.length)}?`)}</h3>
+        ${sups.length > 0 && html`<div class="cl-row cl-static dk-clsw"><span class="grow"><b>${L('Прайсы в Заказы', 'Price lists to Orders')}</b><i>${L('соберёте корзину у этих поставщиков', 'build a basket with these suppliers')}</i></span><${cl.Switch} on=${prices} label=${L('Прайсы в Заказы', 'Price lists to Orders')} onChange=${setPrices} /></div>`}
+        <div class="dk-acts"><button class="btn accent" data-key="1" disabled=${busy || !link.items.length} onClick=${add}>${fresh.length || !link.items.length ? L('Добавить', 'Add') : L('Обновить', 'Update')}</button>
+          <button class="btn surface" data-key="2" onClick=${() => { if (D().pending_clink) D().pending_clink = null; back(); }}>${L('Не надо', 'No thanks')}</button></div>
+      <//>
+    </section>
+  </div>`;
+}
+function AddDevice({ arg, desk }) {
+  useStore();
+  const pv = cl.previewOf(cl.clinkUrlOf(arg));
+  if (pv?.st !== 'ok') return html`<${Device} desk=${desk} title=${L('Я рядом', 'I am here')} />`;
+  const { link } = pv.p, { from } = cl.previewParts(pv.p), toy = clToy(link.from?.animal);
+  return html`<${Device} desk=${desk} log=${false} title=${from ? L(`${from} делится`, `${from} shares`) : L('Друг делится', 'A friend shares')} sub=${[L('из своего Hunt', 'from their Hunt'), link.created_at ? fmtDayMonth(link.created_at) : null].filter(Boolean).join(' · ')}>
+    ${toy && html`<${ClAni} src=${toy} />`}<//>`;
 }
 
 // ---------------------------------------------------------------- access to conversations (design/desktop/final-access.pen)

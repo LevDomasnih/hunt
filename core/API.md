@@ -136,7 +136,7 @@ Files stay in Telegram; the CRM keeps `tg_file_id` and the agent's summary.
 | GET | `/api/searches/:id/power` | | `{balance, at, daily, days_left, runout, weeks:[{from, to, kwh}], month_kwh, last_photo_at, waiting_photo, readings}` |
 | POST | `/api/searches/:id/power` | `{kind: reading\|topup, kwh, at?, photo?, amount?, currency?, note?}` | `{reading, power}`; a `reading` with the `photo` key of a member's photo replaces that photo row |
 | GET | `/api/searches/:id/directory` | | `{groups:[{key, name}], entries}` |
-| PUT / DELETE | `/api/searches/:id/directory/:did` (`new`) | `{grp: home\|bikes\|food\|services\|health\|<custom>, name, subtitle?, channel: whatsapp\|telegram\|phone\|map, address?, phone?, map_url?, lat?, lng?, icon?, sort?}` | `{entry}` / `{ok}` |
+| PUT / DELETE | `/api/searches/:id/directory/:did` (`new`) | `{grp: home\|bikes\|food\|services\|health\|<custom>, name, subtitle?, channel: whatsapp\|telegram\|phone\|map, address?, phone?, map_url?, lat?, lng?, icon?, sort?, person?: 1 (a private person) \| 0 (a business) \| null (infer)}` | `{entry}` / `{ok}` |
 | POST | `/api/searches/:id/directory-groups` | `{name}` | `{groups}` |
 | PUT | `/api/listings/:lid/travel` | `{times:[{anchor_id, minutes, km?, mode?}], replace?}` | `{travel}` = `listings.travel` `{anchor_id: {min, km, mode, at}}` |
 
@@ -407,6 +407,69 @@ A supplier = a shop the members order from themselves (fruit market, fish market
 Reminder (cron, every 15 min, right after the outbox): a set with a repeat DMs owner and members (notifications on, their language, quiet hours postpone it) on its weekday at its local time (the search time zone), once a day (`last_sent`; a missed tick still sends within 3 h, never on another day): "Понедельник: пора заказать «Фрукты на неделю»\n28 позиций, приготовить 1,0–1,4 млн" (the range = the Mini App's `ordSpread`, ported in `order-sets.ts`). Buttons: "Собрать корзину" (web app `#/s/<sid>/set-apply/<set>`: the app calls `order-set-apply` and opens the basket) and "Пропустить" (callback `os:<day>:<set>`: owner / member only, sets `skipped`, edits the message and drops the buttons).
 
 Statuses: `basket` → `opened` (WhatsApp opened, "Отправил?") or `draft` → `sent` → `confirmed` → `delivered`; `cancelled` from any active one. One open basket per supplier (unique index). The message is a template in the supplier's language (`lang`) with the names of the price list, polite, "Bayar di tempat"; the house address only when the guide has one and the toggle is on (default on for the first order to a supplier). Digest events (members): `order_sent`, `order_draft`, `order_confirmed`, `order_cancelled`, `order_delivered`, `expense`.
+
+### Contact links (Поделиться контактами)
+
+A member shares chosen contacts of the home (directory entries, house contacts) and, with them, the price lists of the linked suppliers by an open link `/c/<token>`. Anyone with the link sees a public page; a friend with Hunt adds the contacts to their own directory and orders, on this server or any other. Migration `0023_contact_links.sql` (`contact_links`, `contact_link_items`, `directory.person`). Code: `src/contactlinks.ts`.
+
+- **Live, not a snapshot**: the page and the JSON are built from the current rows on every request (fresh prices; a deleted entry drops out). A revoked link answers 410; what friends already added stays with them. Removing a member revokes the links they made.
+- **Never leaves**: the home, orders, expenses, chats, the sender's phone, listings, the budget, favourites; hidden suppliers and hidden supplier items. Only the chosen entries.
+- **Private persons**: house contacts always; a directory entry when `person` = 1, a business when 0, NULL infers (linked to a supplier or group `food` / `bikes` = business, otherwise a person). A person's number goes out only with `consent` = `yes`; with `ask` the item stays off the page until the agent records the person's answer; with `phone` = false the item goes without channel, address, number and map (name, subtitle and the link's note only). A business needs no consent.
+- **Signature** (`sign`): the page and the payload show the sender's first name and their animal toy; without it "Друг делится", no toy.
+
+**Public** (no auth; noindex, no-store, strict CSP; 300 requests per IP and hour):
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/c/<token>` | the HTML page (Russian unless `?lang=en` or the browser puts English before Russian; the region's screen colour, dark via `prefers-color-scheme`): who shares, the title, the note, contact rows with goods toys, the "Добавить в Hunt" sheet (`#add`: "Я в Hunt у <name>" → `https://t.me/<bot>?startapp=c_<token>`, "У меня свой Hunt" → copy the link, "Пока нет Hunt" → the project page). A link with one visible contact opens its card at once. Opens are counted once per IP, link and UTC day (D1 counters) |
+| GET | `/c/<token>/<item>` | the card of one contact (`ci_…`): number with copy, delivery, the price list, "Написать" (wa.me / t.me / tel:) |
+| GET | `/c/<token>.json` | the payload v1 below, `content-type: application/json`, `access-control-allow-origin: *` |
+| POST | `/c/<token>/added` | `{n}` (1..50): `adds += n`; the importing server reports after an import (30 per IP, 300 per link and hour) → `{ok}` |
+
+Unknown token: 404. Revoked: 410 `{error: 'revoked', from: {name}}` (the HTML 410 page: "<name> убрал эту ссылку", "Что такое Hunt").
+
+Payload v1:
+```
+{ v: 1, token, url: 'https://<host>/c/<token>', title, note, created_at,
+  from: { name: string|null, animal: 'https://<host>/toys/<pack>/<slug>-192.webp' | null },
+  items: [{ key: 'ci_…', name, subtitle, grp, icon, person: bool,
+            channel, address, phone,            // null when phone = false
+            map_url, lat, lng,                   // null when phone = false
+            supplier: null | { name, kind, hours, min_free_delivery, delivery_fee, delivery_note_ru, delivery_note_en, note_ru, note_en,
+                               lang, currency, price_at /* newest of the items */,
+                               items: [{ name_id, name_ru, name_en, grp, unit, step, price, price_unsure, by_request, price_at, toy, top }] } }] }
+```
+House contacts come as `grp: 'home'`, `icon: <role>`, `subtitle` = role · cost/period · schedule (the sender's language in the JSON, the page's language on the page). A supplier goes only when the item has `prices` and the entry is linked to a supplier (`suppliers.dir_entry_id`); ≤ 500 items.
+
+The link object (Mini App and agent): `{id, token, url, title, note, sign: bool, status: active|revoked, opens, adds, created_at, revoked_at, created_by, items: [{id, kind: dir|house, ref_id, name (null when the row is gone), person, prices: bool, phone: bool, consent: asked|yes|no|null, visible}]}`.
+
+**Mini App** (owner and member; viewers and guests 403):
+
+| Method | Path | Body / query | Returns |
+|---|---|---|---|
+| POST | `/app/api/clink-create` | `{search_id, title? (≤ 80), note? (≤ 300), sign?: bool (default true), items: [{kind: dir\|house, ref_id, prices?: bool (default true), phone?: bool (default true), consent?: ask\|yes\|null}]}` (1..30; 30 links per hour) | `{ok, link}`; a person with `phone` and no consent → 400 `consent_required`; `ask` → `consent: 'asked'` and an instruction kind `clink_consent`; event `clink_created` |
+| GET | `/app/api/clinks?search_id=` | | `{links}` (the search's links, newest first, ≤ 100) |
+| POST | `/app/api/clink-revoke` | `{id}` (who made it or the owner) | `{ok}`; event `clink_revoked` |
+| POST | `/app/api/clink-preview` | `{search_id, url}` | `{link: <payload>, match: [{key, dir_id, supplier_id, price_at}]}` |
+| POST | `/app/api/clink-import` | `{search_id, url, prices?: bool (default true), skip?: [key]}` | `{ok, added, updated, entries: [{key, status: added\|updated\|same\|skipped, dir_id, supplier_id}]}`; event `clink_imported` |
+
+`url` is any Hunt contact link, normalized to `https://<host>/c/<token>` (`.json`, `/<item>`, a query or a missing scheme are fine). This server's own links are read from the database; another server's through the SSRF guard (`src/ssrf.ts` `safeJsonFetch`: https only, public addresses, redirects re-checked, 8 s, ≤ 1 MB, JSON only) and validated strictly (known keys, strings trimmed and capped, numbers finite, ≤ 50 items, the price list through the catalog import's checks; texts that look like ID or card numbers are dropped). Errors: 400 `bad_url`, 404 `no_link`, 410 `{error: 'revoked', from: {name}}`, 502 `link_unreachable` / `bad_link`. 60 previews and imports per hour.
+Matching an entry of this search: the same number (digits of `phone`, or of the WhatsApp / phone address), the same Telegram handle, or the same name in the same group; a supplier by the matched entry, else by name. Import: a new contact → a directory row (`created_by` = the user, `person` copied, a custom group becomes `services`) and, with prices, a supplier linked to it with its items; an existing supplier gets only prices whose `price_at` is newer than its own (the old → new pair goes to `supplier_prices`, like the catalog import) and the items it lacks. Then `POST <url>/added {n: added}` (best effort).
+
+**Deep links**: `startapp=c_<token>` (a link of this server) and `startapp=ci_<id>` (another server's link kept in KV for a day by the bot) reach `GET /app/api/state?l=…` (the Mini App passes `start_param` as `l`), which answers `pending_clink: {url} | null` (also when no search is chosen yet); the Mini App opens its add screen and calls `clink-preview` with that url.
+
+**Bot**: a private message from a member (owner / member of any search) with a Hunt contact link of any host (`…/c/<token>`, also inside a text link) → "<from> делится контактами: <title>" with the button "Посмотреть и добавить" (a URL button `https://t.me/<bot>?startapp=c_…|ci_…`, like the listing cards' "Open"); a revoked link → "Эту ссылку на контакты уже убрали".
+
+**Agent** (token of the search owner):
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/api/searches/:id/contact-links` | | `{links}` |
+| POST | `/api/searches/:id/contact-links` | as `clink-create` without `search_id` (a member asked the agent to share) | `{ok, link}`; signed by the token's owner |
+| POST | `/api/searches/:id/contact-links/:lid/consent` | `{item_id, consent: yes\|no}` (the person answered) | `{ok, link}`; event `clink_consent` |
+| POST | `/api/searches/:id/contact-links/import` | `{url, prices?: bool, skip?: [key]}` (a member forwarded a link) | as `clink-import` (`created_by` = `agent`) |
+
+Instruction kind `clink_consent` (`ref` = the item id; `data: {text, link_id, item_id, contact, channel, address, ref_kind: dir|house, ref_id}`): ask the person in their language, through a draft for approval, whether their number may go to the sender's friends; then record the answer with `…/consent`.
 
 ### Notify
 | Method | Path | Body | Returns |

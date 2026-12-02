@@ -12,6 +12,7 @@ async function get() {
   const moved = by ? txt.replace(/\b20\d\d-\d\d-\d\d\b/g, (d) => new Date(Date.parse(d) + by).toISOString().slice(0, 10)) : txt;
   data = JSON.parse(moved);
   for (const s of [data.SR, data.HM, data.BG].filter(Boolean)) data['/app/api/desk?s=' + s].agent_seen_at = new Date(Date.now() - 3 * 6e4).toISOString();
+  demoContacts(data);
   return data;
 }
 export const demoRegions = async () => (await get()).regions;
@@ -42,6 +43,7 @@ export async function demoApi(path, body) {
     }
     return fail('demo');
   }
+  if (u.pathname.startsWith('/app/api/clink')) return demoClinks(d, u, body, copy);
   if (!body) {
     if (u.pathname === '/app/api/afisha') return copy(d.afisha[q.get('day') ?? ''] ?? d.afisha['']);
     if (u.pathname === '/app/api/state' && !q.get('s')) return copy({ ...d['/app/api/state'], ...(q.get('l') ? {} : {}) });
@@ -71,5 +73,62 @@ export async function demoApi(path, body) {
   }
   if (u.pathname === '/app/api/vote') { const s = st(d.SR); s.votes = s.votes.filter((x) => x.listing_id !== body.listing_id || x.user_id !== s.user.id).concat({ listing_id: body.listing_id, user_id: s.user.id, decision: body.decision, at: new Date().toISOString() }); return { ok: true }; }
   if (['/app/api/instruction', '/app/api/say', '/app/api/lang', '/app/api/event-feedback'].includes(u.pathname)) return { ok: true, status: 'translating' };
+  return fail('demo');
+}
+
+// Contact links (app/home/clinks.ts): an invented directory for the home, three links and a friend's link to add. Changes only here.
+const RU = () => /^ru|^uk|^be|^kk/i.test(navigator.language);
+const DEMO_HOST = 'https://hunt.example';
+function demoContacts(d) {
+  const s = d.HM, st = d['/app/api/state?s=' + s], more = d['/app/api/state-more?s=' + s];
+  if (!st || (st.directory ?? []).length || (more?.directory ?? []).length) return;
+  const ru = RU(), day = (n) => new Date(Date.now() - n * 864e5).toISOString();
+  const sups = [d['/app/api/orders?s=' + s], d['/app/api/shop?s=' + s]].map((x) => x?.suppliers?.[0]).filter(Boolean);
+  const sup = sups[0];
+  for (const x of sups) x.dir_entry_id = 'de_market';
+  const e = (id, grp, name, subtitle, address, icon, sort) => ({ id, search_id: s, grp, name, subtitle, channel: 'whatsapp', address, phone: address, map_url: null, lat: null, lng: null, icon, sort, person: null, created_by: st.user.id, updated_at: day(9) });
+  const dir = [
+    e('de_market', 'food', sup?.name ?? (ru ? 'Рынок' : 'Market'), ru ? 'овощи, фрукты, вода, газ' : 'vegetables, fruit, water, gas', sup?.address ?? '+6281200000044', null, 1),
+    e('de_fish', 'food', ru ? 'Рыбная лавка' : 'Fish stall', ru ? 'рыба, морепродукты' : 'fish and seafood', '+6281200000052', 'fish', 2),
+    e('de_bikes', 'bikes', ru ? 'Прокат у Путу' : 'Putu rentals', ru ? 'байки на месяц' : 'scooters by the month', '+6281200000063', 'bike', 3),
+    e('de_massage', 'services', ru ? 'Ника' : 'Nika', ru ? 'массаж на дом' : 'massage at home', '+6281200000085', 'hand-heart', 4),
+  ];
+  const hc = [{ id: 'hc_clean', search_id: s, name: ru ? 'Ваян' : 'Wayan', role: 'cleaning', channel: 'whatsapp', address: '+6281200000071', cost: 200000, currency: 'IDR', period: 'week', payer: 'us', schedule: null, note: null, contact_id: null }];
+  for (const x of [st, more].filter(Boolean)) { x.directory = JSON.parse(JSON.stringify(dir)); if (!(x.house_contacts ?? []).length) x.house_contacts = JSON.parse(JSON.stringify(hc)); }
+  st.pending_clink = { url: `${DEMO_HOST}/c/a9p3k2m7qz` };
+  const it = (id, kind, ref_id, name, person, o = {}) => ({ id, kind, ref_id, name, person, prices: true, phone: true, consent: null, ...o });
+  const link = (id, token, title, o) => ({ id, token, url: `${DEMO_HOST}/c/${token}`, title, note: null, sign: true, status: 'active', opens: 0, adds: 0, created_at: day(3), revoked_at: null, ...o });
+  d.cl = [
+    link('cl_demo_food', '7kq2m9xw4p', ru ? 'Наша еда в Унгасане' : 'Our food in Ungasan', { note: ru ? 'Берём тут фрукты, воду и рыбу каждую неделю. Цены как на рынке' : 'We get fruit, water and fish here every week. Market prices', opens: 5, adds: 2, created_at: day(1),
+      items: [it('ci_d1', 'dir', 'de_market', dir[0].name, false), it('ci_d2', 'dir', 'de_fish', dir[1].name, false)] }),
+    link('cl_demo_clean', 'w4x8p2n6qk', ru ? 'Ваян, уборка' : 'Wayan, cleaning', { items: [it('ci_d3', 'house', 'hc_clean', hc[0].name, true, { consent: 'asked' })] }),
+    link('cl_demo_massage', 'm3t7z9b5rc', ru ? 'Ника, массаж' : 'Nika, massage', { status: 'revoked', revoked_at: day(2), opens: 3, adds: 1, created_at: day(6), items: [it('ci_d4', 'dir', 'de_massage', dir[3].name, true, { consent: 'yes' })] }),
+  ];
+  const goods = (n, at) => Array.from({ length: n }, (_, i) => ({ name_id: 'g' + i, name_ru: null, name_en: null, grp: null, unit: 'kg', step: 1, price: 10000, price_unsure: false, by_request: false, price_at: at, toy: null }));
+  const sp = (name, kind, n, at) => ({ name, kind, hours: '08:00-20:00', min_free_delivery: 300000, delivery_fee: null, delivery_note_ru: null, delivery_note_en: null, note_ru: null, note_en: null, lang: 'id', currency: 'IDR', price_at: at, items: goods(n, at) });
+  const pi = (key, name, subtitle, grp, supplier, person = false) => ({ key, name, subtitle, grp, icon: null, person, channel: 'whatsapp', address: '+6281200000099', phone: '+6281200000099', map_url: null, lat: null, lng: null, supplier });
+  d.clPreview = {
+    link: { v: 1, token: 'a9p3k2m7qz', url: `${DEMO_HOST}/c/a9p3k2m7qz`, title: ru ? 'Еда рядом с Бинджином' : 'Food near Bingin', note: ru ? 'Тут всё свежее и привозят в тот же день' : 'Everything is fresh and they deliver the same day', created_at: day(0),
+      from: { name: ru ? 'Аня' : 'Anya', animal: `${location.origin}/toys/_generic/fox-192.webp` },
+      items: [pi('ci_p1', ru ? 'Фруктовая лавка' : 'Fruit stall', ru ? 'фрукты и соки' : 'fruit and juice', 'food', sp(ru ? 'Фруктовая лавка' : 'Fruit stall', 'fruit', 64, day(6))),
+        pi('ci_p2', dir[0].name, dir[0].subtitle, 'food', sp(dir[0].name, 'fruit', 102, day(6)))] },
+    match: [{ key: 'ci_p1', dir_id: null, supplier_id: null, price_at: null }, { key: 'ci_p2', dir_id: 'de_market', supplier_id: sup?.id ?? null, price_at: day(20) }],
+  };
+}
+function demoClinks(d, u, body, copy) {
+  const what = u.pathname.slice('/app/api/'.length);
+  d.cl ??= [];
+  if (what === 'clinks') return { links: u.searchParams.get('search_id') === d.HM ? copy(d.cl) : [] };
+  if (what === 'clink-preview') { if (!d.clPreview || !/\/c\/a9p3k2m7qz$/.test(body?.url ?? '')) fail('no_link', 404); return copy(d.clPreview); }
+  if (what === 'clink-import') return { ok: true, added: 1, updated: 1, entries: [] };
+  if (what === 'clink-revoke') { const k = d.cl.find((x) => x.id === body?.id); if (k) Object.assign(k, { status: 'revoked', revoked_at: new Date().toISOString() }); return { ok: true }; }
+  if (what === 'clink-create') {
+    const st = d['/app/api/state?s=' + body.search_id], hc = st?.house_contacts ?? [], dir = st?.directory ?? [];
+    const token = Math.random().toString(36).slice(2, 12).padEnd(10, 'x');
+    const link = { id: 'cl_' + token, token, url: `${DEMO_HOST}/c/${token}`, title: body.title, note: body.note, sign: !!body.sign, status: 'active', opens: 0, adds: 0, created_at: new Date().toISOString(), revoked_at: null,
+      items: (body.items ?? []).map((x, i) => { const e = x.kind === 'house' ? hc.find((c) => c.id === x.ref_id) : dir.find((c) => c.id === x.ref_id); return { id: 'ci_' + token + i, kind: x.kind, ref_id: x.ref_id, name: e?.name ?? '?', person: x.kind === 'house' || x.consent != null || !x.phone, prices: !!x.prices, phone: !!x.phone, consent: x.consent === 'ask' ? 'asked' : x.consent }; }) };
+    d.cl.unshift(link);
+    return { ok: true, link: copy(link) };
+  }
   return fail('demo');
 }
