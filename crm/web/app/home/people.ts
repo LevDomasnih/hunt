@@ -9,6 +9,7 @@ import { ordSupOfDir, useOrders } from '../orders/orders.js';
 import { channelLink, roleLabel } from '../screens/chats.js';
 import { Av, ICONS, Icon } from '../ui/icons.js';
 import { Nav } from '../ui/pieces.js';
+import { clinksRow } from './clinks.js';
 import { BackIfWeb, RoundBtn, W3Head, dealListing, homeName, mapLink, postInstruction, telLink } from './helpers.js';
 import { hcSub } from './house.js';
 import { MO_STEPS } from './moveout.js';
@@ -119,7 +120,7 @@ export function Directory() {
   const write = (e) => (e.channel === 'whatsapp' ? channelLink('whatsapp', e.address) : e.channel === 'telegram' ? channelLink('telegram', e.address) : null);
   return html`<main class="screen w2">
     <${W3Head} kicker=${[districtShort(dealListing()) || homeName(), t('dr_kicker')].join(' · ')} title=${t('dr_title')}
-      right=${canEdit && html`<button class="w3-plus" aria-label=${t('dr_add')} onClick=${() => openSheet('dir_add', seg === 'all' ? null : seg)}><${Icon} n="plus" cls="lg" /></button>`} />
+      right=${canEdit && html`${all.length > 0 && html`<button class="round dr-share" aria-label=${t('dr_share')} onClick=${() => { hap.sel(); go(sp('share')); }}><${Icon} n="share-2" /></button>`}<button class="w3-plus" aria-label=${t('dr_add')} onClick=${() => openSheet('dir_add', seg === 'all' ? null : seg)}><${Icon} n="plus" cls="lg" /></button>`} />
     <div class="w3-chips" role="group">
       <button aria-pressed=${seg === 'all' ? 'true' : 'false'} onClick=${() => setSeg('all')}>${t('dr_all')}</button>
       ${groups.map((k) => html`<button key=${k} aria-pressed=${seg === k ? 'true' : 'false'} onClick=${() => { hap.sel(); setSeg(k); }}>${dgName(k)}</button>`)}
@@ -138,6 +139,7 @@ export function Directory() {
             ${ml && html`<${RoundBtn} ic="map-pin" cls="gray" label=${t('dr_map')} onClick=${() => openLink(ml)} />`}</div></div>`;
       }) : html`<div class="w2-row"><span class="muted">—</span></div>`}
     </div>`) : html`<div class="card" style="padding:16px"><p class="muted" style="margin:0">${t('dr_none')}</p></div>`}
+    ${seg === 'all' && clinksRow()}
     <${Nav} tab="today" />
   </main>`;
 }
@@ -161,6 +163,7 @@ export function DirAddSheet({ grp }) {
   }
   const chip = (on, label, f) => html`<button class=${'bchip' + (on ? ' on' : ' off')} aria-pressed=${on ? 'true' : 'false'} onClick=${() => { hap.sel(); f(); }}>${label}</button>`;
   return html`<h2>${t('dr_add')}</h2>
+    <button class="opt dr-bylink" onClick=${() => { closeSheet(); go(sp('clink-add', 'paste')); }}><${Icon} n="chain" /><span class="grow"><b>${t('dr_by_link')}</b><span>${t('dr_by_link_sub')}</span></span><${Icon} n="chev" cls="sm muted" /></button>
     <div class="x-form">
       <p class="e-lbl">${t('dr_group')}</p><div class="chips">${[...DG_BUILTIN.filter((k) => k !== 'home'), ...custom].map((k) => chip(g === k, dgName(k), () => setG(k)))}</div>
       <p class="e-lbl">${t('pl_name')}</p><input class="e-input" value=${name} placeholder=${t('dr_name_ph')} onInput=${(e) => setName(e.currentTarget.value)} />
@@ -215,6 +218,7 @@ export function DirEntrySheet({ id }) {
     ${canAct && (e.address || e.phone) && html`<p class="section" style="margin-top:4px">${t('dr_agent')}</p>
       <textarea class="e-input" rows="2" placeholder=${t('dr_agent_ph')} value=${text} onInput=${(ev) => setText(ev.currentTarget.value)}></textarea>
       <button class="btn surface block" style="margin-top:8px" disabled=${busy || !text.trim()} onClick=${ask}><${Icon} n="sparkles" cls="sm" />${t('dr_agent')}</button>`}
+    ${canAct && html`<button class="btn surface block" style="margin-bottom:10px" onClick=${() => { closeSheet(); go(sp('share', e.id)); }}><${Icon} n="share-2" cls="sm" />${t('dr_share')}</button>`}
     ${canAct && !e.house && html`<button class="btn ghost block" onClick=${del}><${Icon} n="trash-2" cls="sm" />${t('dr_delete')}</button>`}
     <button class="btn ghost block" onClick=${closeSheet}>${t('close')}</button>`;
 }

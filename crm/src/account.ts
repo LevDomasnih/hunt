@@ -23,7 +23,7 @@ export function privacyText(lang: string): string {
 // Rows that hang on a parent by another key than search_id / listing_id: [table, column, parent table].
 const CHILDREN: [string, string, string][] = [
   ['order_lines', 'order_id', 'orders'], ['party_items', 'party_id', 'parties'], ['party_guests', 'party_id', 'parties'], ['party_ratings', 'party_id', 'parties'],
-  ['renewal_votes', 'renewal_id', 'renewals'],
+  ['renewal_votes', 'renewal_id', 'renewals'], ['contact_link_items', 'link_id', 'contact_links'],
 ];
 
 /** Deletes the projects this person owns with everything attached, their contacts, dossiers, tokens and profile. Their name stays in other people's projects as "deleted". */

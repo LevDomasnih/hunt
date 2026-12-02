@@ -13,6 +13,7 @@ import { sharesCallback, proposalComment } from './shares';
 import { webStart, webCallback, webCommand } from './web';
 import { onBusinessConnection, onBusinessMessage, replyCallback, replyMessage, sendViaBusiness } from './access';
 import { seal, isSealed, openDraft } from './vault';
+import { clinkInMessage, clinkReply } from './contactlinks';
 
 const appLink = (env: Env, startapp?: string) =>
   `https://t.me/${env.BOT_USERNAME}${startapp ? `?startapp=${encodeURIComponent(startapp)}` : '?startapp'}`;
@@ -299,6 +300,20 @@ async function onMessage(env: Env, msg: any) {
         reply_markup: kb([[{ text: t(user.lang, 'open_app'), web_app: { url: `${env.PUBLIC_URL}/app${command === '/plan' ? '#plan' : ''}` } }]]),
       });
       return;
+    }
+    // A Hunt contact link (any server) from a member: who shares what, and a button into the Mini App's add screen.
+    const clink = !command && text ? clinkInMessage(msg) : null;
+    if (clink && (await env.DB.prepare("SELECT 1 FROM members WHERE user_id=? AND role IN ('owner','member')").bind(user.id).first())) {
+      const r = await clinkReply(env, clink);
+      if (r) {
+        const who = r.from ?? t(user.lang, 'clink_friend');
+        await tg(env, 'sendMessage', {
+          chat_id: msg.chat.id, reply_to_message_id: msg.message_id,
+          text: r.revoked ? t(user.lang, 'clink_revoked') : r.title ? t(user.lang, 'clink_shares_t', { from: who, title: r.title }) : t(user.lang, 'clink_shares', { from: who }),
+          reply_markup: r.revoked ? undefined : kb([[{ text: t(user.lang, 'clink_open'), url: appLink(env, r.startapp) }]]),
+        });
+        return;
+      }
     }
     // Free text from a hunter in DM = an instruction for the agent, attached to their most recent active search.
     if (!command && text && (await isHunter(env, user.id))) {

@@ -24,6 +24,7 @@ export async function api<T = any>(path: string, body?: unknown, method?: string
     const e: any = new Error(d.message || d.error || String(r.status));
     e.code = d.error;
     e.status = r.status;
+    e.data = d;
     if (d.error === 'closed') S.closedHint = Date.now() + 1500; // wave 6 · A: the generic error toast says "closed" instead
     throw e;
   }

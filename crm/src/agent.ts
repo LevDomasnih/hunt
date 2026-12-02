@@ -31,6 +31,7 @@ import { usefulAgent } from './useful';
 import { afishaAgent, bookingDraftSent } from './afisha';
 import { partyAgent } from './party';
 import { ordersAgent, orderDraft } from './orders';
+import { contactLinksAgent } from './contactlinks';
 import { sourcesAgent } from './sources';
 import { sharesAgent } from './shares';
 import { seal, sealOn, openRows, openDraft, MSG, DRAFT, THREAD } from './vault';
@@ -228,6 +229,8 @@ export async function handleAgent(req: Request, env: Env, path: string): Promise
     const s = await ownSearch(ctx, p[2]);
     // --- wave 10 · orders from suppliers (catalogs, the supplier's answers)
     if (p[3] === 'suppliers' || p[3] === 'orders' || p[3] === 'sets') { const r = await ordersAgent(req, env, p, s); if (r) return r; }
+    // Contact links: the search's links, a person's consent, importing a link a member forwarded.
+    if (p[3] === 'contact-links') { const r = await contactLinksAgent(req, env, p, s, ctx.user); if (r) return r; }
     // Wave 6: the project stage (derived / manual / closed) and the lease terms ≥ 2 (extensions).
     if (p[3] === 'stage' || p[3] === 'terms') { const { handleStageAgent } = await import('./stage'); return handleStageAgent(req, env, p, s); }
     if (p.length === 3) {

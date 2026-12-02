@@ -127,3 +127,56 @@ export function sniffAny(b: Uint8Array): string | null {
   return null;
 }
 
+
+// Contact links (contactlinks.ts) read another Hunt server's /c/<token>.json and report imports to it: same rules as images,
+// plus a timeout, a size cap and JSON bytes only. Any status comes back with its parsed body (410 carries who revoked it).
+export const MAX_JSON = 1024 * 1024;
+
+/** GET/POST JSON under the SSRF rules: manual redirects (re-checked, ≤ 3), `timeoutMs` for the whole call, ≤ `maxBytes`. */
+export async function safeJsonFetch(raw: string, opts: { method?: 'GET' | 'POST'; body?: unknown; timeoutMs?: number; maxBytes?: number; resolve?: Resolver; fetcher?: typeof fetch } = {}):
+  Promise<{ ok: true; status: number; data: unknown } | { ok: false; fail: string }> {
+  const f = opts.fetcher ?? fetch, max = opts.maxBytes ?? MAX_JSON;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 8000);
+  try {
+    let url = raw;
+    for (let hop = 0; hop < 4; hop++) {
+      const why = await urlBlocked(url, opts.resolve);
+      if (why) return { ok: false, fail: why === 'dns' ? 'error' : 'blocked' };
+      let r: Response;
+      try {
+        r = await f(url, { method: opts.method ?? 'GET', redirect: 'manual', signal: ctl.signal,
+          headers: { accept: 'application/json', 'user-agent': 'HuntContactLinks/1.0', ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+          body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined } as RequestInit);
+      } catch { return { ok: false, fail: ctl.signal.aborted ? 'timeout' : 'error' }; }
+      if (r.status >= 300 && r.status < 400) {
+        const loc = r.headers.get('location');
+        if (!loc || opts.method === 'POST') return { ok: false, fail: 'error' };
+        url = new URL(loc, url).toString();
+        continue;
+      }
+      const ct = (r.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+      if (ct !== 'application/json' || !r.body) { await r.body?.cancel().catch(() => null); return { ok: false, fail: r.status === 404 ? '404' : 'not_json' }; }
+      if (Number(r.headers.get('content-length') ?? 0) > max) { await r.body.cancel().catch(() => null); return { ok: false, fail: 'too_big' }; }
+      const reader = r.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let n = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        n += value.byteLength;
+        if (n > max) { await reader.cancel().catch(() => null); return { ok: false, fail: 'too_big' }; }
+        chunks.push(value);
+      }
+      const buf = new Uint8Array(n);
+      let off = 0;
+      for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
+      try { return { ok: true, status: r.status, data: JSON.parse(new TextDecoder().decode(buf)) }; } catch { return { ok: false, fail: 'not_json' }; }
+    }
+    return { ok: false, fail: 'error' };
+  } catch {
+    return { ok: false, fail: ctl.signal.aborted ? 'timeout' : 'error' };
+  } finally {
+    clearTimeout(timer);
+  }
+}

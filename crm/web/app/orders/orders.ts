@@ -13,6 +13,7 @@ import { go, openLink, sp } from '../core/routing.js';
 import { S, closeSheet, emit, hap, openSheet, toast, useStore } from '../core/store.js';
 import { BikeSheet } from '../home/bikes.js';
 import { addDays } from '../home/calendar.js';
+import { ClinkRevokeSheet } from '../home/clinks.js';
 import { AddDocSheet, DocReqSheet, Toggle } from '../home/docs.js';
 import { ItemSheet } from '../home/dossier.js';
 import { GuestContactSheet } from '../home/guests.js';
@@ -1213,6 +1214,7 @@ export function Sheet() {
   if (sh.kind === 'dir_add') body = html`<${DirAddSheet} grp=${sh.arg} />`;
   if (sh.kind === 'dir_group') body = html`<${DirGroupSheet} />`;
   if (sh.kind === 'dir_entry') body = html`<${DirEntrySheet} id=${sh.arg} />`;
+  if (sh.kind === 'clink_revoke') body = html`<${ClinkRevokeSheet} key=${sh.arg} id=${sh.arg} />`; // contact links
   if (sh.kind === 'spot') body = html`<${SpotSheet} id=${sh.arg} />`;
   if (sh.kind === 'spot_area') body = html`<${SpotAreaSheet} />`;
   if (sh.kind === 'spot_link') body = html`<${SpotLinkSheet} />`;
