@@ -353,9 +353,41 @@ async def contact_links_get(search_id: str) -> dict:
     sign, status active|revoked, opens, adds, created_at, revoked_at, items: [{id, kind dir|house, ref_id, name, person,
     prices, phone, consent asked|yes|no|null}]}]}. A link is live: its public page /c/<token> shows the chosen entries as
     they are now (prices included); an item with consent "asked" or "no" stays hidden; a revoked link answers 410 and
-    what friends already added stays with them. Members create and revoke links themselves, you never do. Use it to
-    find the item of a "clink_consent" instruction and to answer "did anyone open / add it" (opens, adds)."""
+    what friends already added stays with them. A member creates a link in the Mini App or asks you (contact_link_create);
+    revoking stays with members. Use it to find the item of a "clink_consent" instruction and to answer "did anyone open /
+    add it" (opens, adds)."""
     return await _base.api("GET", f"/api/searches/{_base._q(search_id)}/contact-links")
+
+
+@_base.mcp.tool()
+async def contact_link_create(search_id: str, items: list[dict], title: str | None = None, note: str | None = None,
+                              sign: bool = True) -> dict:
+    """Create a contact link when a member asks you to share contacts ("поделись нашей едой ссылкой"): the same link as
+    Mini App Контакты → Поделиться, signed by the member who owns your token. Returns {ok, link} with link.url to give them.
+    items: [{kind: "dir" | "house", ref_id: <directory id dr_… | house contact id hc_…>, prices: bool (a linked
+    supplier's price list goes too, default true), phone: bool (default true), consent: "ask" | "yes" | None}], ids from
+    directory_get / living_get. A private person (house contacts, directory person=1) with phone=true needs consent:
+    "ask" = Hunt asks them first (a clink_consent instruction arrives, the item stays hidden until their yes), "yes" only
+    when the member told you the person already agreed; else phone=false (name, subtitle and note only).
+    title: short, in the member's language ("Наша еда в Унгасане"); note: the member's own words only, never invented.
+    sign=False shows "Друг делится" without the name and animal. Before calling, show the member what will go (entries,
+    prices, the person rule) and create it after their yes."""
+    if not items:
+        raise ToolError("items: at least one {kind, ref_id} (directory_get / living_get).")
+    clean = []
+    for it in items:
+        if not isinstance(it, dict) or it.get("kind") not in ("dir", "house") or not it.get("ref_id"):
+            raise ToolError("each item needs kind 'dir' | 'house' and ref_id (dr_… / hc_…).")
+        if it.get("consent") not in (None, "ask", "yes"):
+            raise ToolError("consent must be 'ask', 'yes' or None.")
+        clean.append({"kind": it["kind"], "ref_id": it["ref_id"], "prices": bool(it.get("prices", True)),
+                      "phone": bool(it.get("phone", True)), "consent": it.get("consent")})
+    payload: dict = {"items": clean, "sign": bool(sign)}
+    if title:
+        payload["title"] = title
+    if note:
+        payload["note"] = note
+    return await _base.api("POST", f"/api/searches/{_base._q(search_id)}/contact-links", body=payload)
 
 
 @_base.mcp.tool()

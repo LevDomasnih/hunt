@@ -745,12 +745,18 @@ export async function contactLinksApp(req: Request, env: Env, path: string, user
   return null;
 }
 
-// ---------------------------------------------------------------- agent: /api/searches/:id/contact-links[/import | /:id/consent]
+// ---------------------------------------------------------------- agent: /api/searches/:id/contact-links[/import | /:id/consent], POST creates
 
-export async function contactLinksAgent(req: Request, env: Env, p: string[], s: { id: string }, user: { id: string; display_name: string }): Promise<Response | null> {
+export async function contactLinksAgent(req: Request, env: Env, p: string[], s: { id: string }, user: User): Promise<Response | null> {
   const m = req.method;
   try {
     if (p.length === 4 && m === 'GET') return json({ links: await linksOf(env, s.id) });
+    // A member asked the agent to share contacts: the same link as Контакты → Поделиться, signed by the token's owner.
+    if (p.length === 4 && m === 'POST') {
+      await rateLimit(env, 'clink', user.id, 30);
+      const id = await createLink(env, s.id, user, await body(req));
+      return json({ ok: true, link: await viewOf(env, s.id, id) });
+    }
     if (p.length === 5 && p[4] === 'import' && m === 'POST') {
       const b = await body(req);
       await rateLimit(env, 'clink-fetch', user.id, 60);

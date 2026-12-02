@@ -465,6 +465,7 @@ Matching an entry of this search: the same number (digits of `phone`, or of the 
 | Method | Path | Body | Returns |
 |---|---|---|---|
 | GET | `/api/searches/:id/contact-links` | | `{links}` |
+| POST | `/api/searches/:id/contact-links` | as `clink-create` without `search_id` (a member asked the agent to share) | `{ok, link}`; signed by the token's owner |
 | POST | `/api/searches/:id/contact-links/:lid/consent` | `{item_id, consent: yes\|no}` (the person answered) | `{ok, link}`; event `clink_consent` |
 | POST | `/api/searches/:id/contact-links/import` | `{url, prices?: bool, skip?: [key]}` (a member forwarded a link) | as `clink-import` (`created_by` = `agent`) |
 

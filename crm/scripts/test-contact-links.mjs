@@ -93,6 +93,10 @@ try {
   pj = await (await fetch(`${BASE}/c/${link.token}.json`)).json();
   ok(byName(pj, 'Wayan')?.phone === '+62811000003', 'after consent the person shows with the number');
   ok((await agent('GET', '/api/searches/s_a/contact-links', 'tok-ann')).j?.links?.length === 1, 'the agent lists the links');
+  const ac = await agent('POST', '/api/searches/s_a/contact-links', 'tok-ann', { title: 'Фрукты', items: [{ kind: 'dir', ref_id: 'dr_fruit', prices: true, phone: true }] });
+  ok(ac.status === 200 && ac.j?.link?.token && ac.j.link.items?.[0]?.visible === true && ac.j.link.status === 'active', 'the agent creates a link for a member', ac.j);
+  const ap = await agent('POST', '/api/searches/s_a/contact-links', 'tok-ann', { title: 'Стирка', items: [{ kind: 'dir', ref_id: 'dr_maid', prices: false, phone: true }] });
+  ok(ap.status === 400 && ap.j?.error === 'consent_required', 'the agent cannot share a person with the number without consent', ap.j);
 
   // ---- deep link and the bot
   const st = (await get(`/app/api/state?l=c_${link.token}`, C)).j;
