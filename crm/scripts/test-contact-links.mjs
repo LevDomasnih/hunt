@@ -79,6 +79,8 @@ try {
   let pg = await page(`/c/${link.token}`);
   ok(pg.status === 200 && pg.type.startsWith('text/html') && pg.text.includes('Наша еда') && pg.text.includes('Олег делится') && pg.text.includes(`startapp=c_${link.token}`) && pg.csp?.includes("default-src 'none'"), 'the page (ru)', pg.text.slice(0, 300));
   ok(pg.text.includes('/goods/mango-192.webp') && pg.text.includes('#E8E35C'), 'goods toys and the region colour');
+  ok(pg.text.includes('class="addw"') && pg.text.includes('<li class="open"><a class="row"') && pg.text.includes('data-open') && pg.text.includes('class="pill wr" href="https://wa.me/62811000001"') && pg.text.includes('@media (min-width:1024px)'),
+    'the wide layout: the first contact opened inline, "Написать", the add block');
   ok((await page(`/c/${link.token}`, 'en-US,en;q=0.9,ru;q=0.5')).text.includes('Add to Hunt'), 'English when the browser prefers it');
   await page(`/c/${link.token}`);
   ok(rows(`SELECT opens FROM contact_links WHERE id='${link.id}'`)[0].opens === 1, 'opens: once per IP and day');

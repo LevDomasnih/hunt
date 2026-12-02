@@ -109,7 +109,7 @@ function demoContacts(d) {
   const pi = (key, name, subtitle, grp, supplier, person = false) => ({ key, name, subtitle, grp, icon: null, person, channel: 'whatsapp', address: '+6281200000099', phone: '+6281200000099', map_url: null, lat: null, lng: null, supplier });
   d.clPreview = {
     link: { v: 1, token: 'a9p3k2m7qz', url: `${DEMO_HOST}/c/a9p3k2m7qz`, title: ru ? 'Еда рядом с Бинджином' : 'Food near Bingin', note: ru ? 'Тут всё свежее и привозят в тот же день' : 'Everything is fresh and they deliver the same day', created_at: day(0),
-      from: { name: ru ? 'Аня' : 'Anya', animal: null },
+      from: { name: ru ? 'Аня' : 'Anya', animal: `${location.origin}/toys/_generic/fox-192.webp` },
       items: [pi('ci_p1', ru ? 'Фруктовая лавка' : 'Fruit stall', ru ? 'фрукты и соки' : 'fruit and juice', 'food', sp(ru ? 'Фруктовая лавка' : 'Fruit stall', 'fruit', 64, day(6))),
         pi('ci_p2', dir[0].name, dir[0].subtitle, 'food', sp(dir[0].name, 'fruit', 102, day(6)))] },
     match: [{ key: 'ci_p1', dir_id: null, supplier_id: null, price_at: null }, { key: 'ci_p2', dir_id: 'de_market', supplier_id: sup?.id ?? null, price_at: day(20) }],

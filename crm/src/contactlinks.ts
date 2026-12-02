@@ -285,15 +285,39 @@ function writeUrl(it: PItem): string | null {
 
 const SCREEN: Record<string, string> = { bali: '#E8E35C', kz: '#9ED0F2', th: '#FFB65C' }; // the packs' theme.yaml `screen:` (as the other public pages)
 
+// Wide screens (≥ 1024 px, approved design/desktop D5): a two-column web page, no app chrome. Below the breakpoint the phone
+// page stays as it is; the pieces only the wide page uses (.det, .addw, .wr) are hidden there.
+const WIDE_CSS = `.top{max-width:1440px;padding:28px 40px 0;min-height:68px}.logo{font-size:30px}.top>.pill{min-height:40px;padding:0 16px;font-size:15px}
+main{max-width:1440px;padding:24px 40px 72px;isolation:isolate}.sheet-wrap,.sheet-wrap:target{display:none}
+main.two{display:grid;grid-template-columns:minmax(0,560fr) minmax(0,680fr);column-gap:40px;align-items:start}.two .rc{grid-column:2;margin-top:8px}
+.two h1{font-size:clamp(64px,6.7vw,96px);line-height:.96;text-wrap:balance}.two .word{top:400px;left:-24px;font-size:320px}
+.wr{display:inline-flex;min-height:44px;padding:0 16px;font-size:15px}
+:is(.det,.pan) .rows{margin:0;border-top:1px solid var(--line)}:is(.det,.pan) .row{padding:10px 0;gap:14px;min-height:0}
+:is(.det,.pan) .disc{width:44px;height:44px}:is(.det,.pan) .disc .ic,:is(.det,.pan) .round .ic{width:18px;height:18px}:is(.det,.pan) .round{width:44px;height:44px}
+:is(.det,.pan) .grow b{font-size:18px;font-weight:600;letter-spacing:-.022em}:is(.det,.pan) .grow span{font-size:14px}
+:is(.det,.pan) .ph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;padding:12px 0 4px;border-top:1px solid var(--line);color:var(--muted);font-size:15px}
+:is(.det,.pan) .ph b{color:var(--ink);font-weight:700}.ph .all{margin-left:auto;display:inline-flex;align-items:center;gap:2px;color:var(--ink);font-weight:600;text-decoration:none;min-height:32px}.ph .all .ic{width:18px;height:18px}
+:is(.det,.pan) .items{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px;border-top:0}:is(.det,.pan) .items li+li{border-top:0}
+:is(.det,.pan) .items .row{padding:5px 0;min-height:0;gap:10px}:is(.det,.pan) .thumb.s,:is(.det,.pan) .thumb.s img{width:36px;height:36px}
+:is(.det,.pan) .items .grow b{font-size:16px;font-weight:500;letter-spacing:-.019em}:is(.det,.pan) .pr{font-size:16px;font-weight:700}
+:is(.det,.pan) .ask{display:inline-block;padding:2px 9px;font-size:14px;font-weight:500;box-shadow:inset 0 0 0 1px var(--ink);border-radius:999px;white-space:nowrap}
+.addw{display:block;margin-top:14px;padding:22px 24px 24px;border-radius:30px;background:var(--fill);color:var(--on)}
+.addw h2{margin:0;font-size:28px;line-height:1.15;letter-spacing:-.036em;font-weight:700}.addw .asub{margin:2px 0 16px;color:var(--wsec);font-size:15px}
+.ways{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:20px}.way{display:flex;flex-direction:column;gap:6px;min-width:0;color:inherit;text-decoration:none}
+.wtop{display:flex;align-items:center;justify-content:space-between;padding-bottom:4px}.wic{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--well);color:var(--on)}.wic.main{background:var(--stk);color:#151413}.wic .ic{width:18px;height:18px}
+.way b{font-size:17px;font-weight:600;letter-spacing:-.024em;line-height:1.25}.way .wd{color:var(--wsec);font-size:14px;line-height:1.35}
+.addw .round{width:44px;height:44px;box-shadow:inset 0 0 0 1.5px var(--on);color:var(--on)}.addw .round.fill{background:var(--on);color:var(--fill);box-shadow:none}.addw .round.ok{background:#1B5230;color:#fff;box-shadow:none}.addw .round .ic{width:18px;height:18px}
+a.way:hover b{text-decoration:underline}`;
+
 function shell(lang: 'ru' | 'en', title: string, ground: string | null, extraCss: string, body: string, status = 200): Response {
   const nonce = crypto.getRandomValues(new Uint8Array(16)).reduce((s, x) => s + x.toString(16).padStart(2, '0'), '');
   const ru = lang === 'ru';
-  const css = `:root{--ground:${ground ?? '#E6E4DF'};--ink:#151413;--muted:${ground ? '#46433D' : '#5F5C56'};--line:#1514131F;--dots:#1514131C;--fill:#151413;--on:#F2F0EA;--paper:#FFFFFF;--sheet:#F2F0EA;--disc:#FFFFFF99;--opt:#FFFFFF;--grab:#15141333;--word:rgba(21,20,19,.11);--stk:#F2E33A}
-@media (prefers-color-scheme:dark){:root{--ground:#151413;--ink:#F2F0EA;--muted:#A9A59C;--line:#F2F0EA26;--dots:#F2F0EA1F;--fill:#F2F0EA;--on:#151413;--paper:#22201E;--sheet:#22201E;--disc:#F2F0EA14;--opt:#F2F0EA1A;--grab:#F2F0EA40;--word:rgba(242,240,234,.07)}}
+  const css = `:root{--ground:${ground ?? '#E6E4DF'};--ink:#151413;--muted:${ground ? '#46433D' : '#5F5C56'};--line:#1514131F;--dots:#1514131C;--fill:#151413;--on:#F2F0EA;--paper:#FFFFFF;--sheet:#F2F0EA;--disc:#FFFFFF99;--opt:#FFFFFF;--grab:#15141333;--word:rgba(21,20,19,.11);--stk:#F2E33A;--panel:#FFFFFF8F;--wsec:#B5B0A6;--well:#2A2825}
+@media (prefers-color-scheme:dark){:root{--ground:#151413;--ink:#F2F0EA;--muted:#A9A59C;--line:#F2F0EA26;--dots:#F2F0EA1F;--fill:#F2F0EA;--on:#151413;--paper:#22201E;--sheet:#22201E;--disc:#F2F0EA14;--opt:#F2F0EA1A;--grab:#F2F0EA40;--word:rgba(242,240,234,.07);--panel:#F2F0EA14;--wsec:#5F5C56;--well:#E2DED5}}
 *{box-sizing:border-box}html{background:var(--ground);overflow-x:clip}body{margin:0;min-height:100vh;background-color:var(--ground);background-image:radial-gradient(var(--dots) 1px,transparent 1.3px);background-size:18px 18px;color:var(--ink);font:16px/1.4 "Inter Tight","Inter",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:-.012em;overflow-x:hidden}
 :focus-visible{outline:3px solid #1F6BFF;outline-offset:2px}a{color:inherit}
 .top{max-width:560px;margin:0 auto;padding:16px 20px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:62px}.logo{font-weight:800;font-size:28px;letter-spacing:-.06em}
-main{position:relative;max-width:560px;margin:0 auto;padding:8px 20px 120px;overflow-x:clip}
+main{position:relative;max-width:560px;margin:0 auto;padding:8px 20px 120px;overflow-x:clip;isolation:isolate}
 .pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--ink);text-decoration:none;font-weight:500;font-size:16px;background:transparent;color:var(--ink);border:0;font-family:inherit;cursor:pointer}
 .pill.fill{background:var(--fill);color:var(--on);box-shadow:none;font-weight:600}.pill .ic{width:22px;height:22px}
 .round{display:inline-grid;place-items:center;width:46px;height:46px;flex:none;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink);background:transparent;color:var(--ink);border:0;cursor:pointer;text-decoration:none}.round.fill{background:var(--fill);color:var(--on);box-shadow:none}
@@ -317,8 +341,12 @@ h1{margin:0;font-size:58px;line-height:.94;letter-spacing:-.055em;font-weight:80
 @keyframes up{from{transform:translateY(40px);opacity:.4}}
 @media (prefers-reduced-motion:reduce){.sheet{animation:none}.caret{animation:none!important}}
 @media (max-width:380px){h1{font-size:46px}.word{font-size:160px}.sticker{width:92px;height:92px;font-size:13px}}
+.wr,.det,.addw{display:none}
+@media (min-width:1024px){${WIDE_CSS}}
+@media (min-width:1024px) and (max-width:1279px){:is(.det,.pan) .items{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:1280px){.top,main{padding-left:80px;padding-right:80px}}
 ${extraCss}`;
-  const js = `(function(){var t=document.getElementById('toast');document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var v=b.getAttribute('data-copy');var done=function(){b.classList.add('ok');if(t){t.classList.add('on');setTimeout(function(){t.classList.remove('on');b.classList.remove('ok')},1600)}};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(done,function(){window.prompt('',v)});else window.prompt('',v);});});document.addEventListener('keydown',function(e){if(e.key==='Escape'&&location.hash==='#add')location.hash='';});})();`;
+  const js = `(function(){var t=document.getElementById('toast');document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var v=b.getAttribute('data-copy');var done=function(){b.classList.add('ok');if(t){t.classList.add('on');setTimeout(function(){t.classList.remove('on');b.classList.remove('ok')},1600)}};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(done,function(){window.prompt('',v)});else window.prompt('',v);});});document.addEventListener('keydown',function(e){if(e.key==='Escape'&&location.hash==='#add')location.hash='';});var mq=window.matchMedia&&window.matchMedia('(min-width:1024px)');var heads=document.querySelectorAll('a[data-open]');var sync=function(){heads.forEach(function(a){if(mq&&mq.matches)a.setAttribute('aria-expanded',a.parentNode.classList.contains('open')?'true':'false');else a.removeAttribute('aria-expanded');});};heads.forEach(function(a){a.addEventListener('click',function(e){if(!mq||!mq.matches)return;e.preventDefault();var li=a.parentNode,was=li.classList.contains('open');heads.forEach(function(x){x.parentNode.classList.remove('open');});if(!was)li.classList.add('open');sync();});});sync();if(mq&&mq.addEventListener)mq.addEventListener('change',sync);})();`;
   const html = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light dark"><title>${h(title)}</title><style nonce="${nonce}">${css}</style></head><body>${body}<p class="toast" id="toast" role="status" aria-live="polite">${ru ? 'Скопировано' : 'Copied'}</p><script nonce="${nonce}">${js}</script></body></html>`;
   return new Response(html, { status, headers: { ...noStore, 'content-type': 'text/html; charset=utf-8',
     'content-security-policy': `default-src 'none'; img-src 'self'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` } });
@@ -333,45 +361,134 @@ function sender(l: Row, ru: boolean) {
   return { a, css, av, name: l.sign ? firstName(l.display_name) : null, ru };
 }
 
-function sheet(env: Env, l: Row, p: Payload, ru: boolean, name: string | null): string {
-  const n = p.items.length, prices = p.items.some((i) => i.supplier);
-  const sub = ru ? `${n} ${plRu(n, 'контакт', 'контакта', 'контактов')}${prices ? ' и прайсы' : ''}. Как у вас?` : `${n} contact${n === 1 ? '' : 's'}${prices ? ' and price lists' : ''}. Which is you?`;
+interface Way { icon: string; main?: boolean; title: string; desc: string; href?: string; copy?: string; act: string }
+/** The ways to add the contacts: the phone sheet and the wide block show the same three. */
+function ways(env: Env, l: Row, ru: boolean, name: string | null): Way[] {
   const me = name ? (ru ? `Я в Hunt у ${genRu(name)}` : `I'm in ${name}'s Hunt`) : ru ? 'Я в этом Hunt' : "I'm in this Hunt";
-  const url = `${env.PUBLIC_URL}/c/${l.token}`;
+  const out: Way[] = [];
+  if (env.BOT_USERNAME) out.push({ icon: 'users', main: true, title: me, desc: ru ? 'Откроется приложение, контакты лягут в вашу компанию' : 'The app opens and the contacts go to your group', href: `https://t.me/${env.BOT_USERNAME}?startapp=c_${l.token}`, act: 'arrow' });
+  out.push({ icon: 'send', title: ru ? 'У меня свой Hunt' : 'I run my own Hunt', desc: ru ? 'Перешлите ссылку своему боту Hunt или вставьте в «Контакты → +»' : 'Forward the link to your Hunt bot or paste it in Contacts → +', copy: `${env.PUBLIC_URL}/c/${l.token}`, act: 'copy' });
+  out.push({ icon: 'help', title: ru ? 'Пока нет Hunt' : 'No Hunt yet', desc: ru ? 'Номера можно скопировать в карточке. Или поставить Hunt себе' : 'Copy the numbers from the cards. Or set up Hunt for yourself', href: HUNT_URL, act: 'out' });
+  return out;
+}
+function addSub(p: Payload, ru: boolean): string {
+  const n = p.items.length, prices = p.items.some((i) => i.supplier);
+  return ru ? `${n} ${plRu(n, 'контакт', 'контакта', 'контактов')}${prices ? ' и прайсы' : ''}. Как у вас?` : `${n} contact${n === 1 ? '' : 's'}${prices ? ' and price lists' : ''}. Which is you?`;
+}
+const NEWTAB = ' target="_blank" rel="noopener noreferrer"';
+
+function sheet(env: Env, l: Row, p: Payload, ru: boolean, name: string | null): string {
+  const row = (x: Way) => x.copy
+    ? `<li><div class="row"><span class="disc">${ic(x.icon)}</span><span class="grow"><b>${h(x.title)}</b><span>${h(x.desc)}</span></span><button class="round fill" type="button" data-copy="${h(x.copy)}" aria-label="${ru ? 'Скопировать ссылку' : 'Copy the link'}">${ic('copy')}</button></div></li>`
+    : `<li><a class="row" href="${h(x.href ?? '')}"${x.main ? '' : NEWTAB}><span class="disc${x.main ? ' ink' : ''}">${ic(x.icon)}</span><span class="grow"><b>${h(x.title)}</b><span>${h(x.desc)}</span></span>${ic(x.act)}</a></li>`;
   return `<div class="sheet-wrap" id="add" role="dialog" aria-modal="true" aria-labelledby="add-h"><a class="scrim" href="#" aria-label="${ru ? 'Закрыть' : 'Close'}"></a><div class="sheet"><span class="grab" aria-hidden="true"></span>
-<h2 id="add-h">${ru ? 'Добавить в Hunt' : 'Add to Hunt'}</h2><p class="sub">${h(sub)}</p><ul class="rows">
-${env.BOT_USERNAME ? `<li><a class="row" href="https://t.me/${h(env.BOT_USERNAME)}?startapp=c_${h(l.token)}"><span class="disc ink">${ic('users')}</span><span class="grow"><b>${h(me)}</b><span>${ru ? 'Откроется приложение, контакты лягут в вашу компанию' : 'The app opens and the contacts go to your group'}</span></span>${ic('arrow')}</a></li>` : ''}
-<li><div class="row"><span class="disc">${ic('send')}</span><span class="grow"><b>${ru ? 'У меня свой Hunt' : 'I run my own Hunt'}</b><span>${ru ? 'Перешлите ссылку своему боту Hunt или вставьте в «Контакты → +»' : 'Forward the link to your Hunt bot or paste it in Contacts → +'}</span></span><button class="round fill" type="button" data-copy="${h(url)}" aria-label="${ru ? 'Скопировать ссылку' : 'Copy the link'}">${ic('copy')}</button></div></li>
-<li><a class="row" href="${HUNT_URL}" target="_blank" rel="noopener noreferrer"><span class="disc">${ic('help')}</span><span class="grow"><b>${ru ? 'Пока нет Hunt' : 'No Hunt yet'}</b><span>${ru ? 'Номера можно скопировать в карточке. Или поставить Hunt себе' : 'Copy the numbers from the cards. Or set up Hunt for yourself'}</span></span>${ic('out')}</a></li>
+<h2 id="add-h">${ru ? 'Добавить в Hunt' : 'Add to Hunt'}</h2><p class="sub">${h(addSub(p, ru))}</p><ul class="rows">
+${ways(env, l, ru, name).map(row).join('\n')}
 </ul></div></div>`;
 }
 
+/** Wide screens: the sheet becomes a block under the contacts with the ways side by side (black = the decision; paper at night). */
+function addBlock(env: Env, l: Row, p: Payload, ru: boolean, name: string | null): string {
+  const way = (x: Way) => {
+    const disc = `<span class="wic${x.main ? ' main' : ''}">${ic(x.icon)}</span>`;
+    const text = `<b>${h(x.title)}</b><span class="wd">${h(x.desc)}</span>`;
+    return x.copy
+      ? `<div class="way"><span class="wtop">${disc}<button class="round" type="button" data-copy="${h(x.copy)}" aria-label="${ru ? 'Скопировать ссылку' : 'Copy the link'}">${ic('copy')}</button></span>${text}</div>`
+      : `<a class="way" href="${h(x.href ?? '')}"${x.main ? '' : NEWTAB}><span class="wtop">${disc}<span class="round${x.main ? ' fill' : ''}">${ic(x.act)}</span></span>${text}</a>`;
+  };
+  return `<section class="addw" aria-labelledby="addw-h"><h2 id="addw-h">${ru ? 'Добавить в Hunt' : 'Add to Hunt'}</h2><p class="asub">${h(addSub(p, ru))}</p><div class="ways">${ways(env, l, ru, name).map(way).join('')}</div></section>`;
+}
+
 const fmtDay = (iso: string, ru: boolean) => dtf(ru ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(iso));
+const pick = (ru: boolean, r: string | null | undefined, e: string | null | undefined) => (ru ? r ?? e : e ?? r) ?? null;
+type PSupplier = NonNullable<PItem['supplier']>;
+
+/** The rows of one contact: number (copy; "Написать" only on wide, the phone docks it), map, delivery, the supplier's note. */
+function contactRows(it: PItem, ru: boolean): string[] {
+  const su = it.supplier;
+  const chan = it.channel === 'whatsapp' ? 'WhatsApp' : it.channel === 'telegram' ? 'Telegram' : it.channel === 'phone' ? (ru ? 'Телефон' : 'Phone') : null;
+  const speaks = su?.lang === 'id' ? (ru ? 'пишут по-индонезийски' : 'writes in Indonesian') : su?.lang === 'en' ? (ru ? 'пишут по-английски' : 'writes in English') : null;
+  const contact = it.address ?? it.phone;
+  const write = writeUrl(it);
+  const rows: string[] = [];
+  if (contact) rows.push(`<li><div class="row"><span class="disc">${ic(it.channel === 'phone' ? 'phone' : 'chat')}</span><span class="grow"><b>${h(it.channel === 'telegram' ? contact : prettyPhone(contact))}</b>${chan ? `<span>${h([chan, speaks].filter(Boolean).join(', '))}</span>` : ''}</span>${write ? `<a class="pill wr" href="${h(write)}"${NEWTAB}>${ru ? 'Написать' : 'Message'}</a>` : ''}<button class="round" type="button" data-copy="${h(contact)}" aria-label="${ru ? 'Скопировать' : 'Copy'}">${ic('copy')}</button></div></li>`);
+  if (it.map_url && /^https?:\/\//.test(it.map_url)) rows.push(`<li><a class="row" href="${h(it.map_url)}"${NEWTAB}><span class="disc">${ic('pin')}</span><span class="grow"><b>${ru ? 'На карте' : 'On the map'}</b></span>${ic('out')}</a></li>`);
+  if (su && (su.min_free_delivery != null || su.delivery_fee != null || pick(ru, su.delivery_note_ru, su.delivery_note_en))) {
+    const head = su.min_free_delivery != null ? (ru ? `Бесплатно от ${money(su.min_free_delivery, su.currency, ru)}` : `Free from ${money(su.min_free_delivery, su.currency, ru)}`)
+      : su.delivery_fee != null ? (ru ? `Доставка ${money(su.delivery_fee, su.currency, ru)}` : `Delivery ${money(su.delivery_fee, su.currency, ru)}`) : ru ? 'Доставка' : 'Delivery';
+    const note = pick(ru, su.delivery_note_ru, su.delivery_note_en);
+    rows.push(`<li><div class="row"><span class="disc">${ic('truck')}</span><span class="grow"><b>${h(head)}</b>${note ? `<span>${h(note)}</span>` : ''}</span></div></li>`);
+  }
+  const sNote = su ? pick(ru, su.note_ru, su.note_en) : null;
+  if (sNote) rows.push(`<li><div class="row"><span class="disc">${ic('info')}</span><span class="grow"><span>${h(sNote)}</span></span></div></li>`);
+  return rows;
+}
+function pricesHead(su: PSupplier, ru: boolean): string {
+  const noPrice = su.items.filter((i) => i.price == null).length;
+  return ru ? `<b>${su.price_at ? `Цены от ${ddmm(su.price_at)}` : 'Цены'}</b> ${su.items.length} ${plRu(su.items.length, 'позиция', 'позиции', 'позиций')}${noPrice ? `, ${noPrice} без цены` : ''}`
+    : `<b>${su.price_at ? `Prices of ${ddmm(su.price_at)}` : 'Prices'}</b> ${su.items.length} item${su.items.length === 1 ? '' : 's'}${noPrice ? `, ${noPrice} without a price` : ''}`;
+}
+function priceRows(su: PSupplier, items: PSupplier['items'], ru: boolean): string {
+  return items.map((i) => {
+    const unit = UNIT[i.unit]?.[ru ? 0 : 1] ?? i.unit;
+    const pr = i.price != null ? `<span class="pr">${i.price_unsure ? '~' : ''}${h(money(i.price, su.currency, ru))}/${h(unit)}</span>` : `<span class="ask">${ru ? 'цену узнаём' : 'price on request'}</span>`;
+    return `<li class="row"><span class="thumb s">${i.toy && TOY_RE.test(i.toy) ? toyImg(i.toy, 192) : ''}</span><span class="grow"><b>${h(pick(ru, i.name_ru, i.name_en) ?? i.name_id)}</b></span>${pr}</li>`;
+  }).join('');
+}
+const FIRST_PRICES = 4;
+/** A contact opened inline on the wide list page: its rows and the first prices as a 2×2 grid ("Все цены" → its own page). */
+function details(it: PItem, ru: boolean, href: string): string {
+  const rows = contactRows(it, ru);
+  const su = it.supplier;
+  let out = rows.length ? `<ul class="rows">${rows.join('')}</ul>` : '';
+  if (su?.items.length) {
+    const first = su.items.slice(0, FIRST_PRICES);
+    out += `<p class="ph">${pricesHead(su, ru)}${su.items.length > first.length ? `<a class="all" href="${h(href)}">${ru ? 'Все цены' : 'All prices'}${ic('chev')}</a>` : ''}</p><ul class="rows items">${priceRows(su, first, ru)}</ul>`;
+  }
+  return out;
+}
 
 function listPage(env: Env, l: Row, p: Payload, lang: 'ru' | 'en'): Response {
   const ru = lang === 'ru';
   const s = sender(l, ru);
   const title = p.title ?? (ru ? 'Контакты' : 'Contacts');
-  const rows = p.items.map((it) => {
+  const dets = p.items.map((it) => details(it, ru, `/c/${l.token}/${it.key}${ru ? '' : '?lang=en'}`));
+  const openAt = dets.findIndex(Boolean);
+  const rows = p.items.map((it, k) => {
     const su = it.supplier;
     const n = su?.items.length ?? 0;
     const sub2 = !su ? null : ru ? `${n} ${plRu(n, 'позиция', 'позиции', 'позиций')}${su.price_at ? `, цены от ${ddmm(su.price_at)}` : ''}` : `${n} item${n === 1 ? '' : 's'}${su.price_at ? `, prices of ${ddmm(su.price_at)}` : ''}`;
-    return `<li><a class="row" href="/c/${h(l.token)}/${h(it.key)}${ru ? '' : '?lang=en'}"><span class="thumb">${toyImg(toysOf(it, 1)[0], 192)}</span><span class="grow"><b>${h(it.name)}</b>${it.subtitle ? `<span>${h(it.subtitle)}</span>` : ''}${sub2 ? `<span>${h(sub2)}</span>` : ''}</span>${ic('chev')}</a></li>`;
+    const det = dets[k];
+    return `<li${k === openAt ? ' class="open"' : ''}><a class="row" href="/c/${h(l.token)}/${h(it.key)}${ru ? '' : '?lang=en'}"${det ? ' data-open' : ''}><span class="thumb">${toyImg(toysOf(it, 1)[0], 192)}</span><span class="grow"><b>${h(it.name)}</b>${it.subtitle ? `<span>${h(it.subtitle)}</span>` : ''}${sub2 ? `<span class="s2">${h(sub2)}</span>` : ''}</span>${ic('chev')}</a>${det ? `<div class="det">${det}</div>` : ''}</li>`;
   }).join('');
+  // Up to three big toys, two per supplier first (the phone shows the first two, the wide page all three).
   const big: string[] = [];
-  for (const it of p.items) for (const t of it.supplier ? toysOf(it, 2) : []) if (!big.includes(t) && big.length < 2) big.push(t);
+  for (const n of [2, 3]) for (const it of p.items) for (const t of it.supplier ? toysOf(it, n) : []) if (!big.includes(t) && big.length < 3) big.push(t);
   const css = `${s.css}
 .from{display:flex;align-items:center;gap:14px;margin:14px 0 22px}.from b{display:block;font-size:20px;font-weight:700;letter-spacing:-.03em}.from span{color:var(--muted);font-size:15px}
 .note{margin:22px 0 8px;padding:16px 20px;border-radius:22px;background:var(--paper);font-size:19px;line-height:1.3;letter-spacing:-.02em;max-width:94%}.rows{margin-top:22px}
 .toys{position:relative;display:flex;justify-content:space-around;align-items:flex-end;margin:20px 0 6px;min-height:200px}.toys img{width:44%;max-width:200px;height:auto;filter:drop-shadow(0 26px 18px rgba(40,36,10,.28))}
-.toys img:first-child{transform:rotate(-8deg)}.toys img:nth-child(2){transform:rotate(10deg) translateY(-14px)}.toys .sticker{right:0;top:-10px}
-.hint{text-align:center;color:var(--muted);margin:24px 0 0;font-size:15px}`;
+.toys img:first-child{transform:rotate(-8deg)}.toys img:nth-child(2){transform:rotate(10deg) translateY(-14px)}.toys img:nth-child(3){display:none}.toys .sticker{right:0;top:-10px}
+.hint{text-align:center;color:var(--muted);margin:24px 0 0;font-size:15px}
+@media (min-width:1024px){main.two{grid-template-rows:auto 1fr}.lc{grid-column:1;grid-row:1}.two .rc{grid-row:1/3}.toys{grid-column:1;grid-row:2;align-self:start}.hint,.dock{display:none}
+.from{gap:12px;margin:14px 0 22px}.from .av{width:48px;height:48px}.from b{font-size:18px;font-weight:600;letter-spacing:-.022em}
+.note{margin:26px 0 0;max-width:470px;padding:12px 16px 13px;border-radius:22px 22px 22px 6px;font-weight:500;line-height:1.32}
+.toys{display:block;margin:6px 0 0;min-height:0;aspect-ratio:560/340}.toys img{position:absolute;max-width:none;filter:drop-shadow(0 30px 22px rgba(58,54,0,.32))}
+.toys img:nth-child(1){left:.5%;top:24%;width:40%;transform:rotate(-8deg)}.toys img:nth-child(2){left:38%;top:36%;width:35%;transform:rotate(9deg)}.toys img:nth-child(3){display:block;left:72%;top:26%;width:27%;transform:rotate(-6deg)}
+.toys .sticker{left:59%;top:1%;right:auto;width:112px;height:112px;font-size:18px;box-shadow:0 0 0 2.5px #151413,0 8px 16px rgba(0,0,0,.22)}
+.rc>.rows{margin-top:0}.rc>.rows>li.open,.rc>.rows>li.open+li{border-top-color:transparent}.rc>.rows>li.open{background:var(--panel);border-radius:28px;padding:10px 16px 14px}
+.rc>.rows>li>.row{gap:14px;padding:14px 16px;border-radius:28px}.rc>.rows>li.open>.row{padding:4px 0 10px;border-radius:0}.rc>.rows>li:not(.open)>.row[data-open]:hover{background:var(--panel)}
+.rc>.rows>li>.row .thumb,.rc>.rows>li>.row .thumb img{width:58px;height:58px}.rc>.rows>li.open>.row .thumb,.rc>.rows>li.open>.row .thumb img{width:64px;height:64px}
+.rc>.rows>li>.row .grow{display:block}.rc>.rows>li>.row .grow b{display:block;font-size:20px;line-height:1.2;letter-spacing:-.03em;margin-bottom:2px}.rc>.rows>li>.row .grow span{font-size:14px}
+.rc>.rows>li>.row .grow span+.s2::before{content:" · "}.rc>.rows>li.open>.row .grow b{font-size:24px;font-weight:700;letter-spacing:-.037em}.rc>.rows>li.open>.row .s2{display:none}
+.rc>.rows>li>.row[data-open]>.ic{width:20px;height:20px;transform:rotate(90deg)}.rc>.rows>li.open>.row[data-open]>.ic{transform:rotate(-90deg)}.rc>.rows>li.open>.det{display:block}}
+@media (min-width:1024px) and (prefers-color-scheme:dark){.toys img{filter:drop-shadow(0 30px 22px rgba(0,0,0,.6))}.toys .sticker{box-shadow:0 8px 16px rgba(0,0,0,.4)}}`;
   const body = `<header class="top"><span class="logo" aria-hidden="true">hunt</span><a class="pill" href="${HUNT_URL}" target="_blank" rel="noopener noreferrer">${ru ? 'Что это' : 'What is it'}</a></header>
-<main><div class="from">${s.av}<div><b>${h(s.name ? (ru ? `${s.name} делится` : `${s.name} shares`) : ru ? 'Друг делится' : 'A friend shares')}</b><span>${ru ? 'из своего Hunt' : 'from their Hunt'} · ${h(fmtDay(p.created_at, ru))}</span></div></div>
+<main class="two"><div class="lc"><div class="from">${s.av}<div><b>${h(s.name ? (ru ? `${s.name} делится` : `${s.name} shares`) : ru ? 'Друг делится' : 'A friend shares')}</b><span>${ru ? 'из своего Hunt' : 'from their Hunt'} · ${h(fmtDay(p.created_at, ru))}</span></div></div>
 <div class="word" aria-hidden="true">${h(title.split(/\s+/)[0])}</div>
 <h1>${h(title)}</h1>
-${p.note ? `<p class="note">«${h(p.note)}»</p>` : ''}
-<ul class="rows">${rows || `<li class="row"><span class="grow"><span>${ru ? 'Здесь пока пусто' : 'Nothing here yet'}</span></span></li>`}</ul>
+${p.note ? `<p class="note">«${h(p.note)}»</p>` : ''}</div>
+<div class="rc"><ul class="rows">${rows || `<li class="row"><span class="grow"><span>${ru ? 'Здесь пока пусто' : 'Nothing here yet'}</span></span></li>`}</ul>${addBlock(env, l, p, ru, s.name)}</div>
 ${big.length ? `<div class="toys" aria-hidden="true">${big.map((t) => toyImg(t, 384)).join('')}<span class="sticker">${ru ? 'Сами берём' : 'We use them'}</span></div>` : ''}
 <p class="hint">${ru ? 'Нет Hunt? Откройте контакт и скопируйте номер' : 'No Hunt? Open a contact and copy the number'}</p></main>
 <div class="dock"><div><a class="pill fill" href="#add">${ic('plus')}${ru ? 'Добавить в Hunt' : 'Add to Hunt'}</a></div></div>
@@ -383,32 +500,8 @@ function itemPage(env: Env, l: Row, p: Payload, it: PItem, lang: 'ru' | 'en', on
   const ru = lang === 'ru';
   const s = sender(l, ru);
   const su = it.supplier;
-  const L = (r: string | null | undefined, e: string | null | undefined) => (ru ? r ?? e : e ?? r) ?? null;
-  const chan = it.channel === 'whatsapp' ? 'WhatsApp' : it.channel === 'telegram' ? 'Telegram' : it.channel === 'phone' ? (ru ? 'Телефон' : 'Phone') : null;
-  const speaks = su?.lang === 'id' ? (ru ? 'пишут по-индонезийски' : 'writes in Indonesian') : su?.lang === 'en' ? (ru ? 'пишут по-английски' : 'writes in English') : null;
-  const contact = it.address ?? it.phone;
-  const rows: string[] = [];
-  if (contact) rows.push(`<li><div class="row"><span class="disc">${ic(it.channel === 'phone' ? 'phone' : 'chat')}</span><span class="grow"><b>${h(it.channel === 'telegram' ? contact : prettyPhone(contact))}</b>${chan ? `<span>${h([chan, speaks].filter(Boolean).join(', '))}</span>` : ''}</span><button class="round" type="button" data-copy="${h(contact)}" aria-label="${ru ? 'Скопировать' : 'Copy'}">${ic('copy')}</button></div></li>`);
-  if (it.map_url && /^https?:\/\//.test(it.map_url)) rows.push(`<li><a class="row" href="${h(it.map_url)}" target="_blank" rel="noopener noreferrer"><span class="disc">${ic('pin')}</span><span class="grow"><b>${ru ? 'На карте' : 'On the map'}</b></span>${ic('out')}</a></li>`);
-  if (su && (su.min_free_delivery != null || su.delivery_fee != null || L(su.delivery_note_ru, su.delivery_note_en))) {
-    const head = su.min_free_delivery != null ? (ru ? `Бесплатно от ${money(su.min_free_delivery, su.currency, ru)}` : `Free from ${money(su.min_free_delivery, su.currency, ru)}`)
-      : su.delivery_fee != null ? (ru ? `Доставка ${money(su.delivery_fee, su.currency, ru)}` : `Delivery ${money(su.delivery_fee, su.currency, ru)}`) : ru ? 'Доставка' : 'Delivery';
-    const note = L(su.delivery_note_ru, su.delivery_note_en);
-    rows.push(`<li><div class="row"><span class="disc">${ic('truck')}</span><span class="grow"><b>${h(head)}</b>${note ? `<span>${h(note)}</span>` : ''}</span></div></li>`);
-  }
-  const sNote = su ? L(su.note_ru, su.note_en) : null;
-  if (sNote) rows.push(`<li><div class="row"><span class="disc">${ic('info')}</span><span class="grow"><span>${h(sNote)}</span></span></div></li>`);
-  let prices = '';
-  if (su?.items.length) {
-    const noPrice = su.items.filter((i) => i.price == null).length;
-    const head = ru ? `<b>${su.price_at ? `Цены от ${ddmm(su.price_at)}` : 'Цены'}</b> ${su.items.length} ${plRu(su.items.length, 'позиция', 'позиции', 'позиций')}${noPrice ? `, ${noPrice} без цены` : ''}`
-      : `<b>${su.price_at ? `Prices of ${ddmm(su.price_at)}` : 'Prices'}</b> ${su.items.length} item${su.items.length === 1 ? '' : 's'}${noPrice ? `, ${noPrice} without a price` : ''}`;
-    prices = `<p class="ph">${head}</p><ul class="rows items">${su.items.map((i) => {
-      const unit = UNIT[i.unit]?.[ru ? 0 : 1] ?? i.unit;
-      const pr = i.price != null ? `<span class="pr">${i.price_unsure ? '~' : ''}${h(money(i.price, su.currency, ru))}/${h(unit)}</span>` : `<span class="ask">${ru ? 'цену узнаём' : 'price on request'}</span>`;
-      return `<li class="row"><span class="thumb s">${i.toy && TOY_RE.test(i.toy) ? toyImg(i.toy, 192) : ''}</span><span class="grow"><b>${h(L(i.name_ru, i.name_en) ?? i.name_id)}</b></span>${pr}</li>`;
-    }).join('')}</ul>`;
-  }
+  const rows = contactRows(it, ru);
+  const prices = su?.items.length ? `<p class="ph">${pricesHead(su, ru)}</p><ul class="rows items">${priceRows(su, su.items, ru)}</ul>` : '';
   const hero = toysOf(it, 2);
   const write = writeUrl(it);
   const free = su?.min_free_delivery != null;
@@ -418,13 +511,18 @@ function itemPage(env: Env, l: Row, p: Payload, it: PItem, lang: 'ru' | 'en', on
 .hero img:first-child{transform:rotate(-10deg)}.hero img:nth-child(2){transform:rotate(12deg)}.hero .sticker{right:0;bottom:-16px}
 .kick{margin:6px 0 16px;color:var(--muted);font-size:17px}.ph{margin:22px 0 2px;color:var(--muted)}.ph b{color:var(--ink);font-weight:700}
 .items .row{padding:10px 0;min-height:56px}.items .grow b{font-size:18px;font-weight:600}.thumb.s,.thumb.s img{width:48px;height:48px}
-.pr{font-weight:700;font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}.ask{border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--ink);padding:6px 12px;font-size:14px;white-space:nowrap}`;
+.pr{font-weight:700;font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}.ask{border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--ink);padding:6px 12px;font-size:14px;white-space:nowrap}
+@media (min-width:1024px){.lc{grid-column:1;grid-row:1;display:flex;flex-direction:column}.two .rc{grid-row:1}.dock{display:none}
+.lc h1{order:1;margin-top:14px}.lc .kick{order:2;margin:16px 0 0;font-size:18px}.lc .nt{order:3;margin:24px 0 0;max-width:470px;padding:12px 16px 13px;border-radius:22px 22px 22px 6px;background:var(--paper);color:var(--ink);font-size:19px;font-weight:500;line-height:1.32;letter-spacing:-.02em}
+.lc .hero{order:4;justify-content:flex-start;gap:2%;min-height:0;margin:36px 0 0}.lc .hero img{width:44%;max-width:250px;filter:drop-shadow(0 30px 22px rgba(58,54,0,.32))}.lc .hero .sticker{left:66%;right:auto;top:-10px;bottom:auto;width:112px;height:112px;font-size:16px;box-shadow:0 0 0 2.5px #151413,0 8px 16px rgba(0,0,0,.22)}
+.pan{background:var(--panel);border-radius:28px;padding:4px 16px 14px}.pan>.rows:first-child{border-top:0}}
+@media (min-width:1024px) and (prefers-color-scheme:dark){.lc .hero img{filter:drop-shadow(0 30px 22px rgba(0,0,0,.6))}.lc .hero .sticker{box-shadow:0 8px 16px rgba(0,0,0,.4)}}`;
   const body = `<header class="top">${only ? '<span class="logo" aria-hidden="true">hunt</span>' : `<a class="round" href="/c/${h(l.token)}${ru ? '' : '?lang=en'}" aria-label="${ru ? 'Назад' : 'Back'}">${ic('back')}</a>`}${s.name ? `<span class="by">${s.av}${h(ru ? `от ${genRu(s.name)}` : `from ${s.name}`)}</span>` : `<span class="by">${ru ? 'от друга' : 'from a friend'}</span>`}</header>
-<main><div class="word" aria-hidden="true">${h(String(it.name).split(/\s+/)[0])}</div>
+<main class="two"><div class="lc"><div class="word" aria-hidden="true">${h(String(it.name).split(/\s+/)[0])}</div>
 <div class="hero" aria-hidden="true">${hero.map((t) => toyImg(t, 384)).join('')}${free ? `<span class="sticker">${ru ? 'Доставка бесплатно' : 'Free delivery'}</span>` : ''}</div>
 <h1>${h(it.name)}</h1>${it.subtitle ? `<p class="kick">${h(it.subtitle)}</p>` : ''}
-${only && p.note ? `<p class="kick">«${h(p.note)}»</p>` : ''}
-<ul class="rows">${rows.join('')}</ul>${prices}</main>
+${only && p.note ? `<p class="kick nt">«${h(p.note)}»</p>` : ''}</div>
+<div class="rc"><div${rows.length || prices ? ' class="pan"' : ''}><ul class="rows">${rows.join('')}</ul>${prices}</div>${addBlock(env, l, p, ru, s.name)}</div></main>
 <div class="dock"><div><a class="pill fill" href="#add">${ic('plus')}${ru ? 'Добавить в Hunt' : 'Add to Hunt'}</a>${write ? `<a class="pill out" href="${h(write)}" target="_blank" rel="noopener noreferrer">${ru ? 'Написать' : 'Message'}</a>` : ''}</div></div>
 ${sheet(env, l, p, ru, s.name)}`;
   return shell(lang, it.name, SCREEN[countryOf(l.region)] ?? null, css, body);
@@ -438,7 +536,9 @@ function revokedPage(l: Row, lang: 'ru' | 'en'): Response {
     : `The contacts are no longer shown. ${name ? `Ask ${name} for a new one` : 'Ask whoever sent it for a new one'}`;
   const css = `.lock{display:block;width:62%;max-width:300px;height:auto;margin:70px auto 40px;filter:drop-shadow(0 30px 20px rgba(0,0,0,.18))}
 h2{margin:0;font-size:40px;line-height:1.02;letter-spacing:-.045em;font-weight:500}.caret{display:inline-block;width:3px;height:.9em;margin-left:4px;vertical-align:-.08em;background:var(--ink);animation:blink 1s steps(1) infinite}
-@keyframes blink{50%{opacity:0}}.sub{color:var(--muted);font-size:18px;margin:14px 0 0}.word{top:200px}`;
+@keyframes blink{50%{opacity:0}}.sub{color:var(--muted);font-size:18px;margin:14px 0 0}.word{top:200px}
+@media (min-width:1024px){main{max-width:640px;padding-bottom:0;text-align:center}.lock{width:260px;margin:40px auto 36px}h2{font-size:52px}.sub{font-size:19px;max-width:480px;margin:16px auto 0}
+.word{top:180px;left:50%;transform:translateX(-50%);font-size:280px}.dock{position:static;padding:32px 20px 72px}.dock>div{justify-content:center}.dock .pill{flex:0 0 auto;padding:0 32px}}`;
   const body = `<header class="top"><span class="logo" aria-hidden="true">hunt</span><a class="pill" href="${HUNT_URL}" target="_blank" rel="noopener noreferrer">${ru ? 'Что это' : 'What is it'}</a></header>
 <main><div class="word" aria-hidden="true">Hunt</div><img class="lock" src="/goods/lock-384.webp" alt="" decoding="async"><h2>${h(head)}<span class="caret" aria-hidden="true"></span></h2><p class="sub">${h(sub)}</p></main>
 <div class="dock"><div><a class="pill fill" href="${HUNT_URL}" target="_blank" rel="noopener noreferrer">${ru ? 'Что такое Hunt' : 'What is Hunt'}</a></div></div>`;
