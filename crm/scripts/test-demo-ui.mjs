@@ -29,8 +29,6 @@ const demo = JSON.parse(readFileSync(join(PUB, 'demo-home', 'demo.json'), 'utf8'
 const sids = [...new Set(Object.keys(demo).map((k) => (k.match(/[?&]s=(s_[a-z0-9]+)/) ?? [])[1]).filter(Boolean))];
 const SCREENS = ['today', 'listings', 'map', 'plan', 'chats', 'money', 'afisha', 'more', 'orders', 'shop', 'basket', 'deal', 'docs', 'house', 'people',
   'surf', 'calendar', 'bikes', 'agent', 'access', 'path', 'useful', 'guide'];
-// Not recorded in the demo yet (scripts/make-demo.mjs has no /app/api/useful, /app/api/guide): they may show the error card, but still must draw.
-const NOT_RECORDED = new Set(['useful', 'guide']);
 // Errors that are not the app's: the map's tiles and sprites cut off by leaving a screen fast, blocked third-party fonts.
 const NOISE = /AbortError|signal is aborted|AJAXError|tiles\.openfreemap|fonts\.(googleapis|gstatic)|Failed to load resource/;
 
@@ -55,10 +53,10 @@ try {
         await page.evaluate((h) => { location.hash = h; }, `/s/${sid}/${sc}`);
         await page.waitForTimeout(250);
         // something = text in the screen itself (the header alone or a lone skeleton is not), and not the "Не получилось" card
-        const bad = await page.evaluate((errOk) => {
+        const bad = await page.evaluate(() => {
           const txt = ((document.querySelector('#root main') ?? document.querySelector('#root'))?.textContent ?? '').trim();
-          return txt.length < 10 || (!errOk && txt.includes('Не получилось')) ? txt.slice(0, 40) || 'empty' : null;
-        }, NOT_RECORDED.has(sc));
+          return txt.length < 10 || txt.includes('Не получилось') ? txt.slice(0, 40) || 'empty' : null;
+        });
         if (bad) empty.push(`${sid}/${sc}: ${bad}`);
       }
     }

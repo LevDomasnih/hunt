@@ -45,6 +45,8 @@ try {
   await api('PUT', '/api/issues/new', { search_id: HM, title: 'Мастер, бойлер', status: 'scheduled', scheduled_at: at(0, '23:00') });
   await api('PUT', `/api/searches/${HM}/bikes/new`, { model: 'Scoopy, красный', rider_id: me, price: 1500000, currency: 'IDR', period: 'month', paid_until: day(6) });
   for (const [kind, title, extra] of [['lease', 'Договор аренды', { status: 'have', signed_at: day(-9), pages: 6, summary: { sections: [{ icon: 'calendar', title: 'Срок', text: '4 месяца' }, { icon: 'wallet', title: 'Оплата', text: '22 млн, раз в месяц' }] } }], ['receipt', 'Чек за первый месяц', { status: 'have', doc_date: day(-9), pages: 1 }], ['other', 'Опись вещей', { status: 'have', doc_date: day(-8), pages: 4 }], ['movein_video', 'Видео дома при заезде', { status: 'have', doc_date: day(-8) }], ['owner_consent', 'Согласие хозяина на гостей', { status: 'request' }]]) await api('PUT', '/api/documents/new', { listing_id: 'home-roof', kind, title, ...extra });
+  await api('PUT', `/api/searches/${HM}/guide`, { address: 'Унгасан, переулок за варунгом, синие ворота', wifi_name: 'DomSKryshey', note: 'Ключ от калитки в ящике у бассейна',
+    rules: [{ icon: 'shoe', text: 'Обувь снимаем у входа' }, { icon: 'trash', text: 'Мусор забирают по вторникам и пятницам' }, { icon: 'water', text: 'Воду из-под крана не пьём' }, { icon: 'moon', text: 'После 22:00 тихо, соседи рано встают' }] });
   const EN_GOODS = { 'Air galon': 'Water 19 l', 'Kelapa muda': 'Young coconut', Mangga: 'Mango', Pisang: 'Bananas', Alpukat: 'Avocado', Tomat: 'Tomatoes', 'Buah naga': 'Dragon fruit', Gas: 'Gas 12 kg', Jahe: 'Ginger', 'Bawang putih': 'Garlic', Telur: 'Eggs', Jamur: 'Mushrooms', Terong: 'Eggplant', Brokoli: 'Broccoli' };
   const su = (await api('PUT', `/api/searches/${HM}/suppliers/new`, { name: 'Рынок', kind: 'fruit', channel: 'whatsapp', address: '+6281200000044', hours: '08:00-20:00', min_free_delivery: 300000 })).supplier.id;
   const items = [['Air galon', 'Вода 19 л', 'pcs', 22000, 'water', 1], ['Kelapa muda', 'Молодой кокос', 'pcs', 18000, 'coconut', 2], ['Mangga', 'Манго', 'kg', 38000, 'mango', 3], ['Pisang', 'Бананы', 'kg', 25000, 'banana', 4], ['Alpukat', 'Авокадо', 'kg', 45000, 'avocado', 5], ['Tomat', 'Помидоры', 'kg', 22000, 'tomato', 6], ['Buah naga', 'Питахая', 'kg', 35000, 'dragon-fruit-red', 7], ['Gas', 'Газ 12 кг', 'pcs', null, 'gas', 8], ['Jahe', 'Имбирь', 'kg', 40000, 'ginger', null], ['Bawang putih', 'Чеснок', 'kg', 44000, 'garlic', null], ['Telur', 'Яйца', '30pcs', 62000, 'egg', null], ['Jamur', 'Шампиньоны', 'kg', 52000, 'button-mushrooms', null], ['Terong', 'Баклажаны', 'kg', 21000, 'eggplant-purple', null], ['Brokoli', 'Брокколи', 'kg', 34000, 'broccoli', null]];
@@ -115,13 +117,13 @@ try {
   out.SR = SR; out.HM = HM; out.BG = BG; out.day = day(0);
   await rec('/app/api/state');
   for (const s of [SR, HM, BG]) {
-    await rec('/app/api/state?s=' + s); await rec('/app/api/state-more?s=' + s); await rec('/app/api/desk?s=' + s); await rec('/app/api/orders?s=' + s); await rec('/app/api/event-plan?s=' + s);
+    await rec('/app/api/state?s=' + s); await rec('/app/api/state-more?s=' + s); await rec('/app/api/desk?s=' + s); await rec('/app/api/orders?s=' + s); await rec('/app/api/shop?s=' + s); await rec('/app/api/event-plan?s=' + s);
+    await rec('/app/api/guide?search_id=' + s); await rec('/app/api/useful?s=' + s);
     for (const [, path] of [['parties', `/app/api/parties?s=${s}`], ['evening', `/app/api/evening?s=${s}`], ['surf', `/app/api/surf?search_id=${s}`]]) { const j = await app(path).catch(() => null); if (j) out[path] = j; }
     const st = out['/app/api/state?s=' + s];
     for (const t of st.threads) out[`/app/api/thread?s=${s}&c=${t.contact_id}`] = await app(`/app/api/thread?s=${s}&c=${t.contact_id}`);
     for (const l of st.listings) for (const p of [`/app/api/negotiation?listing_id=${l.id}`, `/app/api/listing?id=${l.id}`, `/app/api/location?id=${l.id}`]) { const j = await app(p).catch(() => null); if (j) out[p] = j; }
   }
-  await rec('/app/api/shop?s=' + HM);
   const af = await app(`/app/api/afisha?s=${HM}&tab=all&seed=0`);
   out.afisha = { '': af };
   for (const d of af.days) { const j = await app(`/app/api/afisha?s=${HM}&tab=all&seed=0&day=${d.day}`); if (j) out.afisha[d.day] = j; for (const o of [...(j?.top ?? []), ...(j?.items ?? [])]) { const p = `/app/api/event?s=${HM}&id=${o.id}&occ=${o.occ}`; out[p] ??= await app(p); } }

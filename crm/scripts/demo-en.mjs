@@ -11,12 +11,18 @@ export const EN = {
   'Хозяин совпадает с катастром': 'The owner matches the land register', 'Ладно, 850, залог одна аренда': 'Fine, 850, deposit one month', 'Третий этаж, лифт, белый картон сразу': 'Third floor, lift, white card at once', 'Сколько Инфостан зимой?': 'Infostan bills in winter?', 'Интернет на кого?': 'Whose name is the internet in?', 'Могу показать завтра в 18:00': 'I can show it tomorrow at 18:00', 'Мансарда, пятый этаж без лифта': 'Attic, fifth floor, no lift', 'Кондиционер есть?': 'Is there air conditioning?', 'Отвечу вечером': 'I will answer tonight',
   'Квартира свободна с первого декабря, 900 евро': 'The flat is free from December 1, 900 euro', 'Нас трое, на год. Можно 800?': 'Three of us, for a year. Could it be 800?', '850, и белый картон оформим сразу': '850, and we register the white card at once', 'Договорились на 850, если залог одна аренда': 'Deal at 850 if the deposit is one month', 'Добрый день! Квартира ещё свободна?': 'Good afternoon! Is the flat still free?', 'Да, могу показать завтра в 18:00': 'Yes, I can show it tomorrow at 18:00', 'Сколько выходят счета зимой?': 'How much are the bills in winter?',
   'домофон не работает, позвонить': 'the intercom is broken, call', 'пятый этаж без лифта': 'fifth floor, no lift', 'спросить про парковку': 'ask about parking', 'По рукам, 850. Можем прийти завтра в 11:00?': 'Deal, 850. Can we come tomorrow at 11:00?', 'Ниже медианы на Дорчоле': 'Below the Dorćol median',
+  // the guest guide of the home (make-demo) and the emergency labels as the packs write them in English
+  'Унгасан, переулок за варунгом, синие ворота': 'Ungasan, the lane behind the warung, blue gate', 'Ключ от калитки в ящике у бассейна': 'The gate key is in the box by the pool',
+  'Обувь снимаем у входа': 'Shoes off at the door', 'Мусор забирают по вторникам и пятницам': 'Rubbish goes out on Tuesdays and Fridays', 'Воду из-под крана не пьём': "Don't drink the tap water", 'После 22:00 тихо, соседи рано встают': 'Quiet after 22:00, the neighbours get up early',
+  'Экстренная служба (пока работает не во всех округах)': 'Emergency (any; may not connect in every regency yet)', 'Скорая (или 118)': 'Ambulance (alt. 118)', 'Туристическая полиция': 'Tourist police (Polda Bali)', 'Полиция': 'Police',
+  'Единый номер, отвечает полиция 192': 'Emergency, goes to the police 192', 'Скорая': 'Ambulance', 'Пожарные': 'Fire',
 };
 /** Replace inside every string value that is not a Russian half of a {ru, en} pair. */
 export function toEnglish(x) {
   const keys = Object.keys(EN).sort((a, b) => b.length - a.length), left = new Set();
   const tr = (s) => { let o = s; for (const k of keys) if (o.includes(k)) o = o.replaceAll(k, EN[k]); return o; };
-  const go = (v, k) => {
+  const go = (v, k, parent) => {
+    if (typeof v === 'string' && parent?.source === 'pack' && (k === 'name' || k === 'attribution')) return v; // a pack link keeps its own name (real chats): the server does not translate it
     if (typeof v === 'string') { const o = tr(v); if (/[А-Яа-яЁё]/.test(o) && !(k === 'ru' || /^su_/.test(k ?? '') || /^name_ru$/.test(k ?? '') || /_ru$/.test(k ?? ''))) left.add(`${k}: ${o.slice(0, 60)}`); return o; }
     if (Array.isArray(v)) return v.map((y) => go(y, k, v));
     // the Russian half of a {ru, en} pair with an English text stays Russian: the English screen reads `en`, and word swaps would only
