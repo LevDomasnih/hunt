@@ -354,6 +354,18 @@ def test_parse_chat_row_community_group_and_thousands():
     assert merged[0]["community"] == "Island Homes Hub"
 
 
+def test_live_whatsapp_russian_menus_and_announcements():
+    st = hb_wa_groups.menu_state(["Архивировать чат", "Без звука", "Очистить чат", "Покинуть сообщество"])
+    assert st == {"archived": False, "muted": False, "kind": "group"}
+    assert hb_wa_groups.menu_state(["Разархивировать чат", "Выйти из\xa0группы"])["kind"] == "group"
+    assert hb_wa_groups.is_section({"lines": ["Общие группы"]}) == "Общие группы"
+    rows = [{"name": "North Coast Rentals", "community": "Island Homes Hub", "group_by": "community"},
+            {"name": "Island Homes Hub", "community": None},
+            {"name": "Made", "community": None}]
+    hb_wa_groups.mark_community_announcements(rows)
+    assert [r.get("group_by") for r in rows] == ["community", "community", None]
+
+
 def test_chat_hits_skip_messages_section_and_exact_match():
     raws = [{"lines": ["Chats"]},
             {"titles": ["Bukit Villas Rent"], "lines": ["Bukit Villas Rent", "10:00"], "tag": "main-1"},
