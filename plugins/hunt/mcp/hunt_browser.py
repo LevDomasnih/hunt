@@ -34,7 +34,7 @@ by this server. Never prints to stdout outside the MCP protocol.
 from __future__ import annotations
 
 # Importing a module registers its tools on the one app (huntbrowser.base.mcp).
-from huntbrowser import base, chromium, helpers, pacing, session, js, whatsapp, messenger, instagram, login, tools, wa_tools, login_tools, fb_tools, ig_tools, misc_tools  # noqa: F401
+from huntbrowser import base, chromium, helpers, pacing, session, js, whatsapp, wa_groups, messenger, instagram, login, tools, wa_tools, login_tools, fb_tools, ig_tools, misc_tools  # noqa: F401
 from huntbrowser.base import mcp
 
 if __name__ == "__main__":

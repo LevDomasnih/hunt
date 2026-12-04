@@ -24,6 +24,8 @@ Server: `mcp/hunt_browser.py` (`uv run --script`, deps `mcp` + `playwright==1.60
 | `wa_send` | `fb_send` | `ig_send` | one message, verified (statuses below) |
 | `wa_resolve` | `fb_resolve` | `ig_resolve` | number on WhatsApp? / thread by name / @username → thread |
 
+WhatsApp only: `wa_groups(query?, archived?)` lists group chats (main list via the Groups filter, the Archived view checked row by row from each chat's menu, read only); `wa_archive(chats=[exact names], archive=true, mute=true)` mutes them "Always" and archives them (or brings them back), refusing anything that is not a group. Only with the hunter's yes to the exact list. Archived chats stay archived on new messages only with "Keep chats archived" on in the phone's WhatsApp settings.
+
 Peers: WhatsApp = phone number in any format (opened with `/send?phone=<digits>`) or an exact chat name; Messenger = thread id or `facebook.com/messages/t/<id>` (`/e2ee/t/` too) or `m.me/<name>`, always opened on `www.facebook.com`; Instagram = thread id / `instagram.com/direct/t/<id>` or `@username` (for a new person the profile's Message button opens an empty thread; nothing is sent by that).
 
 ## Connecting (what the human does)

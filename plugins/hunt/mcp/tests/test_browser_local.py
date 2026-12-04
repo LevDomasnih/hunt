@@ -18,6 +18,7 @@ from huntbrowser import login as hb_login  # noqa: E402
 from huntbrowser import messenger as hb_messenger  # noqa: E402
 from huntbrowser import pacing as hb_pacing  # noqa: E402
 from huntbrowser import session as hb_session  # noqa: E402
+from huntbrowser import wa_groups as hb_wa_groups  # noqa: E402
 from huntbrowser import whatsapp as hb_whatsapp  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 
@@ -323,3 +324,159 @@ def test_media_saves_full_size_from_viewer(tmp_path):
     assert len(res["files"]) == 2 and not any("_thumb" in f for f in res["files"])
     data = Path(res["files"][0]).read_bytes()
     assert data[:4] == b"\x89PNG" and int.from_bytes(data[16:20], "big") == 1200  # viewer image, not the thumbnail
+
+
+# ---------------------------------------------------------------- WhatsApp groups: list and archive
+
+def test_parse_chat_row_unread_muted_group_icon():
+    raw = {"tag": "main-3", "titles": ["Canggu Rooms Board", "Wayan: 2 rooms free from Jan"],
+           "lines": ["Canggu Rooms Board", "10:21", "Wayan: 2 rooms free from Jan", "4"],
+           "labels": ["4 unread messages"], "icons": ["default-group", "muted"]}
+    row = hb_wa_groups.parse_chat_row(raw)
+    assert row == {"name": "Canggu Rooms Board", "preview": "Wayan: 2 rooms free from Jan", "time": "10:21", "unread": 4,
+                   "muted": True, "group_hint": True, "tag": "main-3"}
+    bare = hb_wa_groups.parse_chat_row({"lines": ["Made", "Yesterday", "ok see you", "2"], "icons": ["msg-dblcheck"]})
+    assert bare["name"] == "Made" and bare["time"] == "Yesterday" and bare["preview"] == "ok see you"
+    assert not bare["muted"] and not bare["group_hint"] and bare["unread"] == 0
+
+
+def test_chat_hits_skip_messages_section_and_exact_match():
+    raws = [{"lines": ["Chats"]},
+            {"titles": ["Bukit Villas Rent"], "lines": ["Bukit Villas Rent", "10:00"], "tag": "main-1"},
+            {"titles": ["Bukit Villas Rent 2"], "lines": ["Bukit Villas Rent 2", "09:00"], "tag": "main-2"},
+            {"lines": ["Messages"]},
+            {"titles": ["Bukit Villas Rent", "who knows bukit villas rent prices?"], "lines": ["Bukit Villas Rent"], "tag": "main-4"}]
+    hits = hb_wa_groups.chat_hits(raws)
+    assert [h["tag"] for h in hits] == ["main-1", "main-2"]
+    assert [h["tag"] for h in hb_wa_groups.exact_hits(hits, "  bukit villas RENT ")] == ["main-1"]
+    assert hb_wa_groups.name_matches("Bali Long Term Rent ✅", "term rent") and hb_wa_groups.name_matches("x", "")
+    assert not hb_wa_groups.name_matches("Surf buddies", "rent")
+
+
+def test_menu_state_and_classify_chat():
+    st = hb_wa_groups.menu_state(["Archive chat", "Mute notifications", "Pin chat", "Exit group", "Delete chat"])
+    assert st == {"archived": False, "muted": False, "kind": "group"}
+    st = hb_wa_groups.menu_state(["Unarchive chat", "Unmute notifications", "Block", "Delete chat"])
+    assert st == {"archived": True, "muted": True, "kind": "person"}
+    assert hb_wa_groups.menu_state(["Pin chat"]) == {"archived": None, "muted": None, "kind": None}
+    assert hb_wa_groups.classify_chat("group") == ("group", "menu")
+    assert hb_wa_groups.classify_chat(None, jids=["false_120363000000000001@g.us_3EB0_62811@c.us"]) == ("group", "messages")
+    assert hb_wa_groups.classify_chat(None, group_hint=True) == ("group", "icon")
+    assert hb_wa_groups.classify_chat("person", jids=[]) == ("person", "menu")
+    assert hb_wa_groups.classify_chat(None, jids=["false_62811@c.us_3EB0"]) == ("person", "messages")
+    assert hb_wa_groups.classify_chat(None, jids=["false_1203@newsletter_99"]) == ("channel", "messages")
+    assert hb_wa_groups.classify_chat(None, header="Ubud Rooms\nclick here for group info") == ("group", "header")
+    assert hb_wa_groups.classify_chat(None) == (None, None)
+
+
+def test_merge_groups_query_and_limit():
+    row = {"preview": "", "time": None, "unread": 0, "muted": False}
+    main = [{**row, "name": "Bali Rent Board", "group_by": "filter"}, {**row, "name": "Surf buddies", "group_by": "filter"}]
+    arch = [{**row, "name": "Canggu Rent Daily", "muted": True, "group_by": "menu"}]
+    got = hb_wa_groups.merge_groups(main, arch, "rent", 10)
+    assert [(g["name"], g["archived"], g["muted"]) for g in got] == [("Bali Rent Board", False, False), ("Canggu Rent Daily", True, True)]
+    assert len(hb_wa_groups.merge_groups(main, arch, "", 2)) == 2
+
+
+def test_action_gap_and_blocked(tmp_path):
+    p = _pacer(tmp_path, datetime(2026, 11, 19, 12, 0, tzinfo=timezone.utc), action_interval_s=4)
+    assert 4 <= p.action_gap() <= 6 and p.blocked() is None
+    p.limits["action_interval_s"] = 0
+    assert p.action_gap() == 0
+    p.block("approaching the limit")
+    assert "approaching" in p.blocked()
+
+
+GROUP_CHATS = [
+    {"name": "Bali Rent Board", "preview": "Made: villa 3br Pererenan", "group": True, "unread": 3},
+    {"name": "Canggu Rooms", "preview": "room free", "group": True, "photo": False, "muted": True},
+    {"name": "Ketut", "preview": "see you at 3"},
+    {"name": "Ubud Ads", "preview": "yoga", "group": True, "archived": True, "muted": True},
+    {"name": "Old landlord", "preview": "thanks", "archived": True},
+]
+
+
+def test_wa_groups_lists_main_and_archived_groups_only():
+    async def go(page):
+        g = hb_wa_groups.WAGroups(hb_whatsapp.WhatsApp())
+        both = await g.groups(page)
+        only_arch = await g.groups(page, archived=True)
+        rent = await g.groups(page, query="RENT", archived=False)
+        state = await page.evaluate("() => ({chip: document.querySelector('#chips') && 1, drawer: !!document.getElementById('drawer'), rows: document.querySelectorAll('#pane-side [role=listitem]').length})")
+        return both, only_arch, rent, state
+
+    both, only_arch, rent, state = run_wa({"chats": GROUP_CHATS}, go)
+    names = {g["name"]: g for g in both["groups"]}
+    assert set(names) == {"Bali Rent Board", "Canggu Rooms", "Ubud Ads"}
+    assert names["Bali Rent Board"] == {**names["Bali Rent Board"], "archived": False, "unread": 3, "muted": False, "group_by": "filter"}
+    assert names["Canggu Rooms"]["muted"] and names["Ubud Ads"]["archived"] and names["Ubud Ads"]["group_by"] == "menu"
+    assert [g["name"] for g in only_arch["groups"]] == ["Ubud Ads"]
+    assert [g["name"] for g in rent["groups"]] == ["Bali Rent Board"]
+    assert not state["drawer"] and state["rows"] == 3  # Archived drawer closed, filter back on All (3 unarchived chats)
+
+
+def test_wa_groups_without_filter_falls_back_to_icon():
+    async def go(page):
+        return await hb_wa_groups.WAGroups(hb_whatsapp.WhatsApp()).groups(page, archived=False)
+
+    res = run_wa({"chats": GROUP_CHATS, "noChips": True}, go)
+    assert [g["name"] for g in res["groups"]] == ["Canggu Rooms"] and "Groups filter" in res["notes"][0]
+
+
+def test_wa_archive_mutes_archives_and_refuses_people(tmp_path):
+    pacer = fast_pacer(tmp_path)
+    pacer.limits["action_interval_s"] = 0
+
+    async def go(page):
+        g = hb_wa_groups.WAGroups(hb_whatsapp.WhatsApp())
+        res = await g.archive_many(page, ["Bali Rent Board", "Ketut", "Nope Group", "Ubud Ads"], True, True, pacer)
+        return res, await page.evaluate("() => window.__chats.map(c => [c.name, !!c.archived, c.muted || false])")
+
+    res, chats = run_wa({"chats": GROUP_CHATS}, go)
+    by = {r["chat"]: r for r in res["results"]}
+    assert by["Bali Rent Board"]["result"] == "ok" and by["Bali Rent Board"]["actions"] == ["muted", "archived"]
+    assert by["Bali Rent Board"]["archived"] is True and by["Bali Rent Board"]["muted"] is True
+    assert by["Ketut"]["result"] == "not_group" and by["Ketut"]["kind"] == "person"
+    assert by["Nope Group"]["result"] == "not_found"
+    assert by["Ubud Ads"]["result"] == "ok" and by["Ubud Ads"].get("already") is True
+    assert res["ok"] == 2 and res["limit_warning"] is None
+    state = {n: (a, m) for n, a, m in chats}
+    assert state["Bali Rent Board"] == (True, "always") and state["Ketut"] == (False, False)
+
+
+def test_wa_archive_unarchive_and_open_chat_check(tmp_path):
+    pacer = fast_pacer(tmp_path)
+    pacer.limits["action_interval_s"] = 0
+    cfg = {"chats": [{"name": "Ubud Ads", "preview": "yoga", "group": True, "archived": True, "muted": True},
+                     {"name": "Seminyak Rooms", "preview": "free", "group": True, "menuKind": False},
+                     {"name": "Wayan", "preview": "hi", "menuKind": False}]}
+
+    async def go(page):
+        g = hb_wa_groups.WAGroups(hb_whatsapp.WhatsApp())
+        back = await g.archive_many(page, ["Ubud Ads"], False, True, pacer)
+        checked = await g.archive_many(page, ["Seminyak Rooms", "Wayan"], True, False, pacer)
+        return back, checked, await page.evaluate("() => window.__chats.map(c => [c.name, !!c.archived, c.muted || false])")
+
+    back, checked, chats = run_wa(cfg, go)
+    assert back["results"][0]["result"] == "ok" and back["results"][0]["actions"] == ["unarchived"]
+    sem, way = checked["results"]
+    assert sem["result"] == "ok" and sem["group_by"] == "messages" and sem["actions"] == ["archived"]
+    assert way["result"] == "not_group" and way["kind"] == "person"
+    state = {n: (a, m) for n, a, m in chats}
+    assert state == {"Ubud Ads": (False, True), "Seminyak Rooms": (True, False), "Wayan": (False, False)}
+
+
+def test_wa_archive_stops_after_limit_warning(tmp_path):
+    pacer = fast_pacer(tmp_path)
+    pacer.block("approaching the limit")
+
+    async def go(page):
+        return await hb_wa_groups.WAGroups(hb_whatsapp.WhatsApp()).archive_many(page, ["Bali Rent Board"], True, True, pacer)
+
+    res = run_wa({"chats": GROUP_CHATS}, go)
+    assert res["results"][0]["result"] == "error" and "paused" in res["results"][0]["error"] and res["ok"] == 0
+
+
+def test_wa_group_tools_registered():
+    names = {t.name for t in asyncio.run(hb_base.mcp.list_tools())}
+    assert {"wa_groups", "wa_archive"} <= names
