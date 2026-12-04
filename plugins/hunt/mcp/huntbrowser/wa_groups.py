@@ -29,16 +29,21 @@ def parse_chat_row(raw: dict) -> dict:
     unread = 0
     for a in raw.get("labels") or []:
         if UNREAD_RE.search(a):
-            m = re.search(r"\d+", a)
-            unread = int(m.group(0)) if m else 1
+            m = re.search(r"\d[\d\s\u00a0\u202f]*", a)  # "1 562": WhatsApp groups thousands with a space
+            unread = int(re.sub(r"\D", "", m.group(0))) if m else 1
             break
-    name = titles[0] if titles else (lines[0] if lines else "")
-    time = next((s for s in lines if s != name and TIME_RE.match(s)), None)
-    if len(titles) > 1:
-        preview = titles[1]
+    community = None
+    if len(titles) >= 3:
+        # a group inside a community: [community, group, last message]
+        community, name, preview = titles[0], titles[1], titles[2]
     else:
+        name = titles[0] if titles else (lines[0] if lines else "")
+        preview = titles[1] if len(titles) > 1 else None
+    time = next((s for s in lines if s not in (name, community) and TIME_RE.match(s)), None)
+    if preview is None:
         preview = " ".join(s for s in lines if s not in (name, time) and not s.isdigit())
-    return {"name": name, "preview": preview, "time": time, "unread": unread,
+    preview = preview.strip("\u202a\u202c").strip()
+    return {"name": name, "community": community, "preview": preview, "time": time, "unread": unread,
             "muted": any("mute" in i and "unmute" not in i for i in icons),
             "group_hint": any(GROUP_ICON_RE.search(i) for i in icons), "tag": raw.get("tag")}
 
@@ -114,11 +119,11 @@ def merge_groups(main: list[dict], archived: list[dict], query: str, limit: int)
     out, seen = [], set()
     for rows, arch in ((main, False), (archived, True)):
         for r in rows:
-            key = (_helpers._norm(r["name"]), arch)
+            key = (_helpers._norm(r["name"]), _helpers._norm(r.get("community") or ""), arch)
             if key in seen or not name_matches(r["name"], query):
                 continue
             seen.add(key)
-            out.append({"name": r["name"], "archived": arch, "muted": r["muted"], "unread": r["unread"],
+            out.append({"name": r["name"], "community": r.get("community"), "archived": arch, "muted": r["muted"], "unread": r["unread"],
                         "time": r["time"], "preview": r["preview"], "group_by": r.get("group_by")})
     return out[:limit]
 
@@ -196,7 +201,8 @@ WA_CHIP_JS = r"""
   document.querySelectorAll('[data-hunt-chip]').forEach(e => e.removeAttribute('data-hunt-chip'));
   const rx = new RegExp(re, 'i');
   const el = [...document.querySelectorAll('#side button, #side [role="tab"], #side [role="button"]')]
-    .filter(b => !b.closest('#pane-side') && rx.test((b.innerText || b.getAttribute('aria-label') || '').trim()))
+    .filter(b => !b.closest('#pane-side') &&
+      rx.test(((b.innerText || '').trim().split('\n')[0] || b.getAttribute('aria-label') || '').trim()))
     .pop();
   if (!el) return false;
   el.setAttribute('data-hunt-chip', '1');
@@ -247,13 +253,25 @@ class WAGroups:
     async def _rows(self, page: Page, scope: str) -> list[dict] | None:
         return await _session.safe_eval(page, WA_LIST_JS, scope, None)
 
-    async def _chip(self, page: Page, pattern: str) -> bool:
-        if not await _session.safe_eval(page, WA_CHIP_JS, pattern, False):
+    async def _chip(self, page: Page, pattern: str, wait_s: float = 0.0) -> bool:
+        """Click a chat-list filter chip; the chips render a few seconds after the chat list, so wait_s polls."""
+        found = await _session.safe_eval(page, WA_CHIP_JS, pattern, False)
+        tries = int(wait_s / 0.5)
+        while not found and tries > 0:
+            await page.wait_for_timeout(500)
+            tries -= 1
+            found = await _session.safe_eval(page, WA_CHIP_JS, pattern, False)
+        if not found:
             return False
+        chip = page.locator('[data-hunt-chip="1"]').first
         try:
-            await page.locator('[data-hunt-chip="1"]').first.click(timeout=3000)
+            await chip.click(timeout=3000)
         except (PWTimeout, PWError):
-            return False
+            # the chip strip is a horizontally scrolled row; Playwright may never see the chip as stable
+            try:
+                await chip.evaluate("el => el.click()")
+            except PWError:
+                return False
         await page.wait_for_timeout(1000)
         return True
 
@@ -319,7 +337,7 @@ class WAGroups:
     # --- wa_groups
 
     async def _main_groups(self, page: Page, limit: int) -> tuple[list[dict], str | None]:
-        if await self._chip(page, r"^(groups|группы)$"):
+        if await self._chip(page, r"^(groups|группы)$", wait_s=15):
             rows = await self._scan(page, "main", limit, visit=_mark("filter"))
             await self._chip(page, r"^(all|все)$")
             return rows, None
