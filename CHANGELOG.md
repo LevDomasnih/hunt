@@ -6,6 +6,8 @@ changed for them, not how.
 
 ## Unreleased
 
+- Telegram: your agent can list the groups and channels you are in and, with your yes to the list, move the ones you only read (housing, ads, chats about the area) into the Archive, muted and gathered in one folder, so "All chats" keeps people and leads.
+
 ## 0.2.1 (2026-11-30)
 
 - `/hunt:report` (Codex: `$hunt:report`): when Hunt itself breaks, your agent offers to tell its makers on GitHub. You see the whole text first, nothing private goes, nothing is posted without your yes.

@@ -153,6 +153,8 @@ Telegram settings (`tg_settings`, global or per account):
 - `tg_send(account, peer, text, reply_to?)`: pacing guard, quiet hours, cooldowns, duplicate guard, auto-folder
 - `tg_folder_ensure(account, title)`, `tg_folder_add(account, peer, title)`, `tg_folder_remove(account, peer, title)`
 - `tg_resolve(account, query)`: @username, t.me link, +phone or id → summary with scam/fake flags
+- `tg_dialogs(account, kind=all|groups|channels, query?, archived?)`: read only, the groups and channels you are in (never people), with archived / muted / unread / folders
+- `tg_archive(account, peers, archive=true, mute=true, folder?)`: moves groups/channels to the Archive (or back), mutes them so they stay there, optionally gathers them in a folder; private chats are refused
 
 Every message carries `external_id = tg:<my id>:<peer id>:<message id>`. Pass it to `messages_log`
 so the CRM log stays free of duplicates.

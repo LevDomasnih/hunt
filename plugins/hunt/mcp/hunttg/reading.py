@@ -277,3 +277,44 @@ async def tg_resolve(account: str = "hunt", query: str = "") -> dict:
         out["has_chat"] = bool(last)
         out["last_message_date"] = _base._iso(last[0].date) if last else None
     return out
+
+
+@_base.mcp.tool()
+@_errors.tg_errors
+async def tg_dialogs(account: str = "hunt", kind: str = "all", query: str = "", archived: bool | None = None,
+                     limit: int = 500) -> dict:
+    """Groups and channels this account is in, newest activity first (people and bots are never listed;
+    private chats are tg_inbox's job). Read-only: nothing is joined, left or marked as read.
+
+    kind: all | groups | channels. query: substring of the title (case-insensitive). archived: True = only the
+    archive, False = only the main list, None = both. Each row: peer (pass to tg_archive / tg_folder_add), id,
+    kind, title, username, archived, muted, unread, members, last_message_date, folders (custom folder titles).
+    Use it to find the housing / rental / ads groups before tidying them with tg_archive."""
+    if kind not in ("all", "groups", "channels"):
+        raise ToolError("kind must be all, groups or channels.")
+    acc = await _clients.authed(account)
+    in_folder: dict[int, list[str]] = {}
+    for f in await _folders._filters(acc.client):
+        if isinstance(f, types.DialogFilter):
+            for p in list(f.include_peers) + list(f.pinned_peers):
+                with contextlib.suppress(Exception):
+                    in_folder.setdefault(utils.get_peer_id(p), []).append(_folders._title_text(f))
+    now = _base._now()
+    rows: list[dict] = []
+    scanned = 0
+    async for d in acc.client.iter_dialogs(limit=max(1, min(limit, 2000)), archived=archived):
+        scanned += 1
+        e = d.entity
+        k = _folders.dialog_kind(e)
+        title = getattr(e, "title", "") or ""
+        if not _folders.dialog_matches(k, title, kind, query.strip()):
+            continue
+        mute = getattr(getattr(d.dialog, "notify_settings", None), "mute_until", None)
+        pid = utils.get_peer_id(e)
+        uname = getattr(e, "username", None)
+        rows.append({"peer": f"@{uname}" if uname else str(pid), "id": pid, "kind": k, "title": title,
+                     "username": uname, "archived": d.folder_id == 1,
+                     "muted": _folders.is_muted(mute, now),
+                     "unread": d.unread_count, "members": getattr(e, "participants_count", None),
+                     "last_message_date": _base._iso(d.date), "folders": in_folder.get(pid, [])})
+    return {"account": acc.label, "scanned": scanned, "count": len(rows), "dialogs": rows}

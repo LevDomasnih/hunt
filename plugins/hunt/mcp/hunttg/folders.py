@@ -106,3 +106,37 @@ async def folder_add(acc: _clients.Account, entity: Any, title: str) -> dict:
     if res == "added":
         await acc.client(functions.messages.UpdateDialogFilterRequest(id=f.id, filter=f))
     return {"folder": title, "folder_id": f.id, "result": res, "chats": len(f.include_peers) + len(f.pinned_peers)}
+
+
+def add_peers_to_filter(f: Any, ips: list, premium: bool) -> int:
+    """Append several peers at once; returns how many were new."""
+    return sum(1 for ip in ips if add_peer_to_filter(f, ip, premium) == "added")
+
+
+MUTE_FOREVER = 2**31 - 1  # Telegram's "until I unmute"
+
+
+def dialog_kind(e: Any) -> str | None:
+    """'group' | 'channel' | None (people, bots and anything else are not listed)."""
+    if isinstance(e, (types.Chat, types.ChatForbidden)):
+        return "group"
+    if isinstance(e, (types.Channel, types.ChannelForbidden)):
+        return "group" if getattr(e, "megagroup", False) else "channel"
+    return None
+
+
+def dialog_matches(kind: str | None, title: str, want: str, query: str) -> bool:
+    if kind is None:
+        return False
+    if want in ("groups", "channels") and kind != want[:-1]:
+        return False
+    return not query or query.casefold() in (title or "").casefold()
+
+
+def is_muted(mute_until: Any, now: Any) -> bool:
+    """mute_until comes as a datetime from Telethon, or as a unix time."""
+    if not mute_until:
+        return False
+    if isinstance(mute_until, (int, float)):
+        return mute_until > now.timestamp()
+    return mute_until > now

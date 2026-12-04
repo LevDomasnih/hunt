@@ -128,3 +128,54 @@ async def tg_folder_remove(account: str = "hunt", peer: str = "", title: str = "
     if res == "removed":
         await acc.client(functions.messages.UpdateDialogFilterRequest(id=f.id, filter=f))
     return {"folder": title, "folder_id": f.id, "result": res, "peer": _entities.summarize(e)}
+
+
+@_base.mcp.tool()
+@_errors.tg_errors
+async def tg_archive(account: str = "hunt", peers: list[str] | None = None, archive: bool = True, mute: bool = True,
+                     folder: str = "") -> dict:
+    """Move groups/channels to the Archive (archive=False brings them back), so they leave "All chats".
+    Only with the owner's yes to the exact list (show the titles from tg_dialogs first). Private chats are
+    refused: people and leads stay in the main list.
+
+    mute=True (archiving only) silences them until unmuted: an unmuted archived chat pops back into the
+    main list on the next message. folder: also put them into this custom folder (1-12 chars, created if
+    missing); a custom folder still shows archived chats, so the groups stay one tap away. Nothing is
+    left, deleted or marked as read. Returns per-peer results."""
+    if not peers:
+        raise ToolError("peers is empty: pass the peer values from tg_dialogs.")
+    acc = await _clients.authed(account)
+    c = acc.client
+    done: list[dict] = []
+    ips: list = []
+    for p in peers:
+        try:
+            e = await _entities.resolve_entity(c, p)
+        except ToolError as ex:
+            done.append({"peer": p, "result": "error", "error": str(ex)})
+            continue
+        k = _folders.dialog_kind(e)
+        if k is None:
+            done.append({"peer": p, "result": "refused", "error": "not a group or channel"})
+            continue
+        ip = await c.get_input_entity(e)
+        ips.append(ip)
+        done.append({"peer": p, "title": getattr(e, "title", None), "kind": k, "result": "ok"})
+    if ips:
+        await c(functions.folders.EditPeerFoldersRequest(folder_peers=[
+            types.InputFolderPeer(peer=ip, folder_id=1 if archive else 0) for ip in ips]))
+        if archive and mute:
+            for ip in ips:
+                await c(functions.account.UpdateNotifySettingsRequest(
+                    peer=types.InputNotifyPeer(peer=ip),
+                    settings=types.InputPeerNotifySettings(mute_until=_folders.MUTE_FOREVER)))
+                await asyncio.sleep(0.3)
+    out: dict[str, Any] = {"account": acc.label, "archived": archive, "muted": bool(archive and mute and ips),
+                           "count": len(ips), "results": done}
+    if folder and ips:
+        f, created = await _folders._ensure_folder(acc, folder, seed=ips)
+        added = len(ips) if created else _folders.add_peers_to_filter(f, ips, bool(getattr(acc.me, "premium", False)))
+        if added and not created:
+            await c(functions.messages.UpdateDialogFilterRequest(id=f.id, filter=f))
+        out["folder"] = {"title": folder, "folder_id": f.id, "created": created, "added": added}
+    return out

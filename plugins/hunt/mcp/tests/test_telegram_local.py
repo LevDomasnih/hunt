@@ -185,3 +185,25 @@ def test_tools_registered():
     names = {t.name for t in asyncio.run(base.mcp.list_tools())}
     assert {"tg_setup_api", "tg_login_qr", "tg_login_status", "tg_status", "tg_inbox", "tg_history", "tg_media",
             "tg_send", "tg_folder_ensure", "tg_folder_add", "tg_folder_remove", "tg_resolve", "tg_settings"} <= names
+
+
+def test_dialog_kind_and_match():
+    sg = types.Channel(id=10, title="Bali Rent Villa", photo=types.ChatPhotoEmpty(), date=NOW, megagroup=True)
+    ch = types.Channel(id=11, title="Bali Ads", photo=types.ChatPhotoEmpty(), date=NOW, broadcast=True)
+    gr = types.Chat(id=12, title="Ungasan neighbours", photo=types.ChatPhotoEmpty(), participants_count=5, date=NOW, version=1)
+    u = types.User(id=5, first_name="Wayan")
+    assert [folders.dialog_kind(x) for x in (sg, ch, gr, u)] == ["group", "channel", "group", None]
+    assert folders.dialog_matches("group", "Bali Rent Villa", "all", "rent")
+    assert not folders.dialog_matches("group", "Bali Rent Villa", "channels", "")
+    assert folders.dialog_matches("channel", "Bali Ads", "channels", "")
+    assert not folders.dialog_matches(None, "Wayan", "all", "")
+    assert not folders.dialog_matches("group", "Ungasan neighbours", "all", "rent")
+
+
+def test_is_muted_and_add_many():
+    assert folders.is_muted(NOW + timedelta(days=1), NOW) and not folders.is_muted(NOW - timedelta(days=1), NOW)
+    assert folders.is_muted(folders.MUTE_FOREVER, NOW) and not folders.is_muted(0, NOW) and not folders.is_muted(None, NOW)
+    f = _filter([types.InputPeerSelf()], title="Бали жильё")
+    ips = [types.InputPeerChannel(channel_id=i, access_hash=1) for i in (1, 2, 2)]
+    assert folders.add_peers_to_filter(f, ips, premium=False) == 2
+    assert len(f.include_peers) == 2
