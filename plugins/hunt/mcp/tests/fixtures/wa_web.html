@@ -16,7 +16,14 @@
     invalid     true → "Phone number shared via url is invalid." dialog, no chat
     loggedOut   true → QR login screen
     images      number of photo messages (blob thumbnails; click opens a bigger viewer image)
-    chats       chat list rows [{name, preview, unread, missed}]
+    chats       chat list rows [{name, preview, unread, missed, group, archived, muted, photo, menuKind}]:
+                group chats without a photo (photo:false) get the default-group avatar icon; archived ones
+                sit in the Archived drawer; right click opens the context menu (Archive / Mute → dialog
+                with 8 hours / 1 week / Always; "Exit group" or "Block" unless menuKind:false); a left
+                click opens the chat with one message whose data-id ends in @g.us for groups
+    noChips     true → no All / Unread / Favorites / Groups filter buttons
+    The search box filters chats (archived included) into a "Chats" section, followed by a
+    "Messages" section whose rows carry the same chat names.
 -->
 <style>
   body { margin: 0; font: 14px sans-serif; }
@@ -64,10 +71,97 @@
       <div id="pane-side"></div></div>
     <div id="main-wrap"></div>`;
   const pane = document.getElementById('pane-side');
-  pane.innerHTML = cfg.chats.map(c => `
-    <div role="listitem"><div><span title="${c.name}">${c.name}</span><div>10:21</div></div>
+  const chats = cfg.chats.map((c, i) => Object.assign({id: i}, c));
+  const st = {filter: 'all', search: ''};
+  const rowOf = c => `
+    <div role="listitem" data-chat="${c.id}"><div>${c.group && c.photo === false ? '<span data-icon="default-group"></span>' : ''}<span title="${c.name}">${c.name}</span><div>10:21</div></div>
       <div><span title="${c.preview}">${c.missed ? '<span data-icon="miss"></span>' : ''}${c.preview}</span>
-      ${c.unread ? `<span aria-label="${c.unread} unread messages">${c.unread}</span>` : ''}</div></div>`).join('');
+      ${c.muted ? '<span data-icon="muted"></span>' : ''}
+      ${c.unread ? `<span aria-label="${c.unread} unread messages">${c.unread}</span>` : ''}</div></div>`;
+  const heading = t => `<div role="listitem"><div>${t}</div></div>`;
+  const render = () => {
+    if (st.search) {
+      const hits = chats.filter(c => c.name.toLowerCase().includes(st.search.toLowerCase()));
+      pane.innerHTML = heading('Chats') + hits.map(rowOf).join('') + heading('Messages') +
+        hits.map(c => `<div role="listitem" data-msg="${c.id}"><div><span title="${c.name}">${c.name}</span><div>09:00</div></div><div><span title="about ${c.name}">about ${c.name}</span></div></div>`).join('');
+    } else {
+      const arch = chats.filter(c => c.archived).length;
+      const entry = arch && st.filter === 'all' ? `<div role="button" id="arch-entry"><span data-icon="archived"></span><span>Archived</span><span>${arch}</span></div>` : '';
+      pane.innerHTML = entry + chats.filter(c => !c.archived && (st.filter !== 'groups' || c.group)).map(rowOf).join('');
+    }
+    const dl = document.getElementById('drawer-list');
+    if (dl) dl.innerHTML = chats.filter(c => c.archived).map(rowOf).join('');
+  };
+  if (!cfg.noChips) {
+    pane.insertAdjacentHTML('beforebegin', '<div id="chips">' + ['All', 'Unread', 'Favorites', 'Groups']
+      .map(t => `<button data-chip="${t.toLowerCase()}">${t}</button>`).join('') + '</div>');
+    document.getElementById('chips').addEventListener('click', e => {
+      const b = e.target.closest('[data-chip]'); if (b) { st.filter = b.dataset.chip; render(); }
+    });
+  }
+  render();
+  const sbox = document.querySelector('#side [role="textbox"]');
+  sbox.addEventListener('input', () => { st.search = sbox.textContent.trim(); render(); });
+  const closeMenu = () => document.getElementById('ctx')?.remove();
+  document.addEventListener('click', e => {
+    const mi = e.target.closest('#ctx [data-act]');
+    if (mi) {
+      const c = chats[+mi.closest('#ctx').dataset.ctx], act = mi.dataset.act;
+      closeMenu();
+      if (/^Archive/.test(act)) c.archived = true;
+      else if (/^Unarchive/.test(act)) c.archived = false;
+      else if (/^Unmute/.test(act)) c.muted = false;
+      else if (/^Mute/.test(act)) {
+        document.body.insertAdjacentHTML('beforeend', `<div data-animate-modal-popup="true" id="mute-dlg"><div>Mute notifications</div>
+          <label><input type="radio" name="d" value="8h">8 hours</label><label><input type="radio" name="d" value="1w" checked>1 week</label>
+          <label><input type="radio" name="d" value="always">Always</label><button>Cancel</button><button id="mute-ok">Mute</button></div>`);
+        document.getElementById('mute-dlg').dataset.target = c.id;
+      }
+      render();
+      return;
+    }
+    closeMenu();
+    if (e.target.id === 'mute-ok') {
+      const dlg = document.getElementById('mute-dlg');
+      const c = chats[+dlg.dataset.target];
+      c.muted = dlg.querySelector('input:checked').value;
+      dlg.remove(); render(); return;
+    }
+    if (e.target.closest('#arch-entry')) {
+      document.body.insertAdjacentHTML('beforeend', `<div id="drawer" style="position:absolute;left:0;top:0;width:320px;height:100vh;background:#fff">
+        <header><div role="button" aria-label="Back" id="drawer-back"><span data-icon="back">&larr;</span></div><h1>Archived</h1></header>
+        <div id="drawer-list" style="height:80vh;overflow-y:auto"></div></div>`);
+      render(); return;
+    }
+    if (e.target.closest('#drawer-back')) { document.getElementById('drawer').remove(); return; }
+    const row = e.target.closest('[data-chat]');
+    if (row && !phone) {
+      const c = chats[+row.dataset.chat];
+      const jid = c.group ? 'false_120363000000000001@g.us_3EB0AAA_6281100000000@c.us' : 'false_6281100000000@c.us_3EB0BBB';
+      const html = `<div id="main"><header><div><span dir="auto" title="${c.name}">${c.name}</span></div><div>${c.group ? 'Ana, Budi, You' : 'click here for contact info'}</div></header>
+        <div id="scroller"><div role="application" id="list"><div role="row"><div data-id="${jid}" class="message-in"><span class="selectable-text"><span>hello</span></span></div></div></div></div></div>`;
+      const old = document.getElementById('main') || document.getElementById('main-wrap');
+      old.outerHTML = html;
+    }
+  });
+  document.addEventListener('contextmenu', e => {
+    const row = e.target.closest('[data-chat]');
+    if (!row) return;
+    e.preventDefault(); closeMenu();
+    const c = chats[+row.dataset.chat];
+    const items = [c.archived ? 'Unarchive chat' : 'Archive chat', c.muted ? 'Unmute notifications' : 'Mute notifications', 'Pin chat', 'Mark as unread'];
+    if (c.menuKind !== false) items.push(c.group ? 'Exit group' : 'Block');
+    items.push('Delete chat');
+    document.body.insertAdjacentHTML('beforeend', `<div role="application" id="ctx" data-ctx="${c.id}" style="position:fixed;left:${e.clientX}px;top:${e.clientY}px;background:#eee"><ul>` +
+      items.map(t => `<li role="button" data-act="${t}"><div aria-label="${t}">${t}</div></li>`).join('') + '</ul></div>');
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (document.getElementById('ctx')) return closeMenu();
+    if (document.getElementById('mute-dlg')) return document.getElementById('mute-dlg').remove();
+    if (st.search) { sbox.textContent = ''; st.search = ''; render(); }
+  });
+  window.__chats = chats;
 
   if (!phone) return;
   if (cfg.invalid) {

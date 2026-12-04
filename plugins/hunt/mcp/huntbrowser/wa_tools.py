@@ -7,7 +7,7 @@ import time
 from datetime import datetime
 from huntbrowser.base import ToolError
 from playwright.async_api import Page
-from huntbrowser import base as _base, js as _js, pacing as _pacing, session as _session, tools as _tools, whatsapp as _whatsapp
+from huntbrowser import base as _base, js as _js, pacing as _pacing, session as _session, tools as _tools, wa_groups as _wa_groups, whatsapp as _whatsapp
 # ---------------------------------------------------------------- WhatsApp tools
 
 @_base.mcp.tool()
@@ -146,3 +146,42 @@ async def wa_resolve(account: str = "main", query: str = "") -> dict:
     if not query:
         raise ToolError("query is required")
     return await _tools.run("whatsapp", account, lambda s, p: _tools.WAPP.resolve(p, query))
+
+
+GROUPS = _wa_groups.WAGroups(_tools.WAPP)
+
+
+@_base.mcp.tool()
+async def wa_groups(account: str = "main", query: str = "", archived: bool | None = None, limit: int = 300) -> dict:
+    """WhatsApp group chats (never people): name, archived, muted, unread, last message time and preview.
+    Read-only: nothing is opened, left or marked as read. The main list is read through WhatsApp Web's
+    "Groups" filter; the Archived view has no filter, so each archived row is recognised from its own
+    context menu ("Exit group"). query: part of the name, case-insensitive. archived: True = only the
+    Archived view, False = only the main list, None = both. Use it to find the housing / rental / ads groups
+    before tidying them with wa_archive; group_by says how each row was recognised (filter / menu / icon)."""
+    lim = _tools._limit(limit, 1, 1000)
+    return await _tools.run("whatsapp", account, lambda s, p: GROUPS.groups(p, query.strip(), archived, lim))
+
+
+@_base.mcp.tool()
+async def wa_archive(account: str = "main", chats: list[str] | None = None, archive: bool = True, mute: bool = True) -> dict:
+    """Move WhatsApp groups to Archived (archive=False brings them back), so they leave the main chat list.
+    Only with the hunter's yes to the exact list (show the names from wa_groups first). chats = exact chat
+    names. Each one is checked to be a group first; people are refused (result not_group) and stay in the
+    main list. mute=True (archiving only) sets Mute notifications → Always before archiving.
+
+    WhatsApp keeps an archived chat archived when a new message arrives only if the phone setting
+    "Keep chats archived" is on (WhatsApp → Settings → Chats → Archive settings); otherwise each new message
+    brings the group back to the main list. Nothing is left, deleted or sent; a chat whose kind the menu does
+    not show is opened once to check (that marks it read). Chats are handled one by one with a pause between
+    them (browser.pacing.whatsapp.action_interval_s, default 4 s); a WhatsApp limit warning stops the rest.
+    Per chat: result ok | not_found (with candidates) | not_group | error, plus actions, archived, muted.
+    No WhatsApp Lists (custom filters) are touched."""
+    names = [c.strip() for c in (chats or []) if c and c.strip()]
+    if not names:
+        raise ToolError("chats is empty: pass the exact names from wa_groups.")
+    if len(names) > _wa_groups.MAX_ARCHIVE_PER_CALL:
+        raise ToolError(f"at most {_wa_groups.MAX_ARCHIVE_PER_CALL} chats per call; split the list.")
+    acct = _base.check_account(account)
+    pacer = _pacing.Pacer("whatsapp", acct)
+    return await _tools.run("whatsapp", acct, _tools.send_fn(lambda s, p: GROUPS.archive_many(p, names, archive, mute, pacer)))

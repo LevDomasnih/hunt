@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import random
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -17,8 +18,10 @@ from huntbrowser import base as _base, helpers as _helpers
 
 DEFAULT_PACING = {
     # min_interval_s: between any two sends on this account; min_interval_new_s: between first
-    # messages to new people; daily_new_cap: first messages per local day.
-    ch: {"min_interval_s": PACE[ch][0], "min_interval_new_s": PACE[ch][1], "daily_new_cap": PACE[ch][2]} for ch in ("whatsapp", "messenger", "instagram")
+    # messages to new people; daily_new_cap: first messages per local day; action_interval_s: between two
+    # chat-list actions (archive, mute) in one call, plus up to 2 s of jitter.
+    ch: {"min_interval_s": PACE[ch][0], "min_interval_new_s": PACE[ch][1], "daily_new_cap": PACE[ch][2],
+         "action_interval_s": 4} for ch in ("whatsapp", "messenger", "instagram")
 }
 DEFAULT_QUIET = QUIET_DEFAULT
 MAX_INLINE_WAIT_S = 30
@@ -127,6 +130,19 @@ class Pacer:
         with self._state() as st:
             st["blocked_until"] = (self.now() + timedelta(hours=hours)).isoformat()
             st["blocked_reason"] = reason[:200]
+
+    def blocked(self) -> str | None:
+        """The pause after a limit warning, if it still runs (chat-list actions stop too)."""
+        with self._state() as st:
+            until = st.get("blocked_until")
+            if until and datetime.fromisoformat(until) > self.now():
+                return f"{st.get('blocked_reason', 'limit warning')} (until {until[:16]})"
+        return None
+
+    def action_gap(self) -> float:
+        """Seconds to wait between two chat-list actions (archive / mute): not sends, so no quiet hours."""
+        base = float(self.limits.get("action_interval_s", 4))
+        return base + random.uniform(0, 2) if base > 0 else 0.0
 
     def summary(self) -> dict:
         now = self.now()
