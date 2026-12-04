@@ -333,11 +333,37 @@ def test_parse_chat_row_unread_muted_group_icon():
            "lines": ["Canggu Rooms Board", "10:21", "Wayan: 2 rooms free from Jan", "4"],
            "labels": ["4 unread messages"], "icons": ["default-group", "muted"]}
     row = hb_wa_groups.parse_chat_row(raw)
-    assert row == {"name": "Canggu Rooms Board", "preview": "Wayan: 2 rooms free from Jan", "time": "10:21", "unread": 4,
+    assert row == {"name": "Canggu Rooms Board", "community": None, "preview": "Wayan: 2 rooms free from Jan",
+                   "time": "10:21", "unread": 4,
                    "muted": True, "group_hint": True, "tag": "main-3"}
     bare = hb_wa_groups.parse_chat_row({"lines": ["Made", "Yesterday", "ok see you", "2"], "icons": ["msg-dblcheck"]})
     assert bare["name"] == "Made" and bare["time"] == "Yesterday" and bare["preview"] == "ok see you"
     assert not bare["muted"] and not bare["group_hint"] and bare["unread"] == 0
+
+
+def test_parse_chat_row_community_group_and_thousands():
+    raw = {"tag": "main-0", "titles": ["Island Homes Hub", "North Coast Rentals", "\u202a11 photos\u202c"],
+           "lines": ["Island Homes Hub", "12:28", "Непрочитанные сообщения: 1 562", "North Coast Rentals", "999+", "~Nay", ":", "11 photos"],
+           "labels": ["Непрочитанные сообщения: 1 562"], "icons": []}
+    row = hb_wa_groups.parse_chat_row(raw)
+    assert (row["name"], row["community"], row["preview"], row["time"], row["unread"]) == (
+        "North Coast Rentals", "Island Homes Hub", "11 photos", "12:28", 1562)
+    main = [row, dict(row, name="South Coast Rentals"), dict(row)]
+    merged = hb_wa_groups.merge_groups(main, [], "", 10)
+    assert [g["name"] for g in merged] == ["North Coast Rentals", "South Coast Rentals"]
+    assert merged[0]["community"] == "Island Homes Hub"
+
+
+def test_live_whatsapp_russian_menus_and_announcements():
+    st = hb_wa_groups.menu_state(["Архивировать чат", "Без звука", "Очистить чат", "Покинуть сообщество"])
+    assert st == {"archived": False, "muted": False, "kind": "group"}
+    assert hb_wa_groups.menu_state(["Разархивировать чат", "Выйти из\xa0группы"])["kind"] == "group"
+    assert hb_wa_groups.is_section({"lines": ["Общие группы"]}) == "Общие группы"
+    rows = [{"name": "North Coast Rentals", "community": "Island Homes Hub", "group_by": "community"},
+            {"name": "Island Homes Hub", "community": None},
+            {"name": "Made", "community": None}]
+    hb_wa_groups.mark_community_announcements(rows)
+    assert [r.get("group_by") for r in rows] == ["community", "community", None]
 
 
 def test_chat_hits_skip_messages_section_and_exact_match():

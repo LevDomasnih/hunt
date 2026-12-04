@@ -11,10 +11,10 @@ from huntbrowser import helpers as _helpers, js as _js, pacing as _pacing, sessi
 
 UNREAD_RE = re.compile(r"unread|непрочитан|no le[íi]d|n[ãa]o lid|belum dibaca|ungelesen|non lu|non lett", re.I)
 TIME_RE = re.compile(r"^(\d{1,2}:\d{2}(\s?[AP]M)?|yesterday|today|\d{1,2}[./]\d{1,2}[./]\d{2,4}|mon|tue|wed|thu|fri|sat|sun)", re.I)
-SECTION_RE = re.compile(r"^(chats|groups|contacts|messages|groups in common|чаты|группы|контакты|сообщения)$", re.I)
+SECTION_RE = re.compile(r"^(chats|groups|contacts|messages|groups in common|in a group with you|чаты|группы|контакты|сообщения|общие группы|в группе с вами)$", re.I)
 MESSAGES_SECTION_RE = re.compile(r"^(messages|сообщения)$", re.I)
 GROUP_ICON_RE = re.compile(r"default-(group|community)")
-GROUP_MENU_RE = re.compile(r"^(exit group|delete group|exit community|leave group|group info|выйти из группы|удалить группу)$", re.I)
+GROUP_MENU_RE = re.compile(r"^(exit group|delete group|exit community|leave community|leave group|group info|выйти из группы|удалить группу|покинуть сообщество|выйти из сообщества)$", re.I)
 PERSON_MENU_RE = re.compile(r"^(block|block contact|contact info|report contact|заблокировать|данные контакта)$", re.I)
 GROUP_HEADER_RE = re.compile(r"click here for group info|нажмите, чтобы открыть данные группы", re.I)
 MAX_ARCHIVE_PER_CALL = 50
@@ -29,16 +29,21 @@ def parse_chat_row(raw: dict) -> dict:
     unread = 0
     for a in raw.get("labels") or []:
         if UNREAD_RE.search(a):
-            m = re.search(r"\d+", a)
-            unread = int(m.group(0)) if m else 1
+            m = re.search(r"\d[\d\s\u00a0\u202f]*", a)  # "1 562": WhatsApp groups thousands with a space
+            unread = int(re.sub(r"\D", "", m.group(0))) if m else 1
             break
-    name = titles[0] if titles else (lines[0] if lines else "")
-    time = next((s for s in lines if s != name and TIME_RE.match(s)), None)
-    if len(titles) > 1:
-        preview = titles[1]
+    community = None
+    if len(titles) >= 3:
+        # a group inside a community: [community, group, last message]
+        community, name, preview = titles[0], titles[1], titles[2]
     else:
+        name = titles[0] if titles else (lines[0] if lines else "")
+        preview = titles[1] if len(titles) > 1 else None
+    time = next((s for s in lines if s not in (name, community) and TIME_RE.match(s)), None)
+    if preview is None:
         preview = " ".join(s for s in lines if s not in (name, time) and not s.isdigit())
-    return {"name": name, "preview": preview, "time": time, "unread": unread,
+    preview = preview.strip("\u202a\u202c").strip()
+    return {"name": name, "community": community, "preview": preview, "time": time, "unread": unread,
             "muted": any("mute" in i and "unmute" not in i for i in icons),
             "group_hint": any(GROUP_ICON_RE.search(i) for i in icons), "tag": raw.get("tag")}
 
@@ -110,15 +115,24 @@ def classify_chat(menu_kind: str | None = None, group_hint: bool = False, jids: 
     return None, None
 
 
+def mark_community_announcements(rows: list[dict]) -> None:
+    """A community's announcement group is a row named after the community (its other groups carry the community
+    name as their first title); recognise it even when its context menu did not open."""
+    communities = {_helpers._norm(r["community"]) for r in rows if r.get("community")}
+    for r in rows:
+        if not r.get("group_by") and not r.get("community") and _helpers._norm(r["name"]) in communities:
+            r["group_by"] = "community"
+
+
 def merge_groups(main: list[dict], archived: list[dict], query: str, limit: int) -> list[dict]:
     out, seen = [], set()
     for rows, arch in ((main, False), (archived, True)):
         for r in rows:
-            key = (_helpers._norm(r["name"]), arch)
+            key = (_helpers._norm(r["name"]), _helpers._norm(r.get("community") or ""), arch)
             if key in seen or not name_matches(r["name"], query):
                 continue
             seen.add(key)
-            out.append({"name": r["name"], "archived": arch, "muted": r["muted"], "unread": r["unread"],
+            out.append({"name": r["name"], "community": r.get("community"), "archived": arch, "muted": r["muted"], "unread": r["unread"],
                         "time": r["time"], "preview": r["preview"], "group_by": r.get("group_by")})
     return out[:limit]
 
@@ -133,7 +147,7 @@ WA_LIST_JS = r"""
   if (scope === 'archived') {
     const pane = document.querySelector('#pane-side');
     const heads = [...document.querySelectorAll('header, [role="heading"], h1, h2')]
-      .filter(h => !h.closest('#main') && linesOf(h).some(l => /^(archived|архив)$/i.test(l)));
+      .filter(h => !h.closest('#main') && linesOf(h).some(l => /^(archived|архив|в архиве)$/i.test(l)));
     for (const h of heads) {
       let el = h.parentElement;
       while (el && el !== document.body && !el.querySelector(ROWS)) el = el.parentElement;
@@ -191,12 +205,27 @@ WA_MENU_JS = r"""
 }
 """
 
+WA_NOTICE_JS = r"""
+() => {
+  // WhatsApp Web's "What's new" / tips popups: a modal with one acknowledge button and no inputs.
+  document.querySelectorAll('[data-hunt-notice]').forEach(e => e.removeAttribute('data-hunt-notice'));
+  const dlg = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].pop();
+  if (!dlg || dlg.querySelector('input, [contenteditable="true"], [role="radio"]')) return null;
+  const ok = /^(continue|ok|got it|продолжить|ок|понятно|хорошо)$/i;
+  const btn = [...dlg.querySelectorAll('button, [role="button"]')].find(b => ok.test((b.innerText || '').trim()));
+  if (!btn) return null;
+  btn.setAttribute('data-hunt-notice', '1');
+  return (dlg.innerText || '').trim().split('\n')[0].slice(0, 80);
+}
+"""
+
 WA_CHIP_JS = r"""
 (re) => {
   document.querySelectorAll('[data-hunt-chip]').forEach(e => e.removeAttribute('data-hunt-chip'));
   const rx = new RegExp(re, 'i');
   const el = [...document.querySelectorAll('#side button, #side [role="tab"], #side [role="button"]')]
-    .filter(b => !b.closest('#pane-side') && rx.test((b.innerText || b.getAttribute('aria-label') || '').trim()))
+    .filter(b => !b.closest('#pane-side') &&
+      rx.test(((b.innerText || '').trim().split('\n')[0] || b.getAttribute('aria-label') || '').trim()))
     .pop();
   if (!el) return false;
   el.setAttribute('data-hunt-chip', '1');
@@ -209,7 +238,7 @@ WA_ARCHIVED_ENTRY_JS = r"""
   document.querySelectorAll('[data-hunt-archived]').forEach(e => e.removeAttribute('data-hunt-archived'));
   const linesOf = el => (el.innerText || '').split('\n').map(s => s.trim()).filter(Boolean);
   const cands = [...document.querySelectorAll('#side button, #side [role="button"], #side [role="listitem"], #side [role="row"]')]
-    .filter(b => /^(archived|архив)$/i.test(linesOf(b)[0] || '') || b.querySelector('[data-icon="archived"], [data-icon^="archive-"]') && /archived|архив/i.test(b.innerText || ''));
+    .filter(b => /^(archived|архив|в архиве)$/i.test(linesOf(b)[0] || '') || b.querySelector('[data-icon="archived"], [data-icon^="archive-"]') && /archived|архив/i.test(b.innerText || ''));
   const el = cands.filter(c => !cands.some(o => o !== c && c.contains(o)))[0];
   if (!el) return false;
   el.setAttribute('data-hunt-archived', '1');
@@ -221,7 +250,7 @@ WA_ARCHIVED_BACK_JS = r"""
 () => {
   document.querySelectorAll('[data-hunt-back]').forEach(e => e.removeAttribute('data-hunt-back'));
   const heads = [...document.querySelectorAll('header')].filter(h => !h.closest('#main') &&
-    (h.innerText || '').split('\n').some(l => /^(archived|архив)$/i.test(l.trim())));
+    (h.innerText || '').split('\n').some(l => /^(archived|архив|в архиве)$/i.test(l.trim())));
   for (const h of heads) {
     const b = h.querySelector('[aria-label="Back" i], [data-icon="back"], [data-icon*="arrow-back"]');
     if (b) { (b.closest('button, [role="button"]') || b).setAttribute('data-hunt-back', '1'); return true; }
@@ -247,13 +276,40 @@ class WAGroups:
     async def _rows(self, page: Page, scope: str) -> list[dict] | None:
         return await _session.safe_eval(page, WA_LIST_JS, scope, None)
 
-    async def _chip(self, page: Page, pattern: str) -> bool:
-        if not await _session.safe_eval(page, WA_CHIP_JS, pattern, False):
+    async def dismiss_notices(self, page: Page) -> list[str]:
+        """Close WhatsApp Web's informational popups ("What's new", tips): they block every click underneath."""
+        closed: list[str] = []
+        for _ in range(3):
+            title = await _session.safe_eval(page, WA_NOTICE_JS, None, None)
+            if not title:
+                break
+            try:
+                await page.locator('[data-hunt-notice="1"]').first.click(timeout=3000)
+            except (PWTimeout, PWError):
+                break
+            closed.append(title)
+            await page.wait_for_timeout(600)
+        return closed
+
+    async def _chip(self, page: Page, pattern: str, wait_s: float = 0.0) -> bool:
+        """Click a chat-list filter chip; the chips render a few seconds after the chat list, so wait_s polls."""
+        found = await _session.safe_eval(page, WA_CHIP_JS, pattern, False)
+        tries = int(wait_s / 0.5)
+        while not found and tries > 0:
+            await page.wait_for_timeout(500)
+            tries -= 1
+            found = await _session.safe_eval(page, WA_CHIP_JS, pattern, False)
+        if not found:
             return False
+        chip = page.locator('[data-hunt-chip="1"]').first
         try:
-            await page.locator('[data-hunt-chip="1"]').first.click(timeout=3000)
+            await chip.click(timeout=3000)
         except (PWTimeout, PWError):
-            return False
+            # the chip strip is a horizontally scrolled row; Playwright may never see the chip as stable
+            try:
+                await chip.evaluate("el => el.click()")
+            except PWError:
+                return False
         await page.wait_for_timeout(1000)
         return True
 
@@ -319,7 +375,7 @@ class WAGroups:
     # --- wa_groups
 
     async def _main_groups(self, page: Page, limit: int) -> tuple[list[dict], str | None]:
-        if await self._chip(page, r"^(groups|группы)$"):
+        if await self._chip(page, r"^(groups|группы)$", wait_s=15):
             rows = await self._scan(page, "main", limit, visit=_mark("filter"))
             await self._chip(page, r"^(all|все)$")
             return rows, None
@@ -362,6 +418,9 @@ class WAGroups:
             if row["group_hint"]:
                 row["group_by"] = "icon"
                 return
+            if row.get("community"):
+                row["group_by"] = "community"  # only groups live inside a community
+                return
             items = await self.menu(page, raw["tag"])
             st = menu_state(items)
             await self.close_menu(page)
@@ -371,10 +430,12 @@ class WAGroups:
             rows = await self._scan(page, "archived", limit, visit=by_menu)
         finally:
             await self.close_archived(page)
+        mark_community_announcements(rows)
         return [r for r in rows if r.get("group_by")], None
 
     async def groups(self, page: Page, query: str = "", archived: bool | None = None, limit: int = 300) -> dict:
         await self.wa.ensure_app(page)
+        await self.dismiss_notices(page)
         notes: list[str] = []
         main: list[dict] = []
         arch: list[dict] = []
@@ -411,6 +472,13 @@ class WAGroups:
     async def _mute_always(self, page: Page, items: list[str]) -> bool:
         if not await self.click_item(page, items, r"^(mute|без звука)"):
             return False
+        # current WhatsApp Web: a submenu (8 hours / 1 week / Always); older: a dialog with radios
+        sub = await _session.safe_eval(page, WA_MENU_JS, None, []) or []
+        if any(re.match(r"^(always|всегда)$", _helpers._norm(i), re.I) for i in sub):
+            if not await self.click_item(page, sub, r"^(always|всегда)$"):
+                return False
+            await page.wait_for_timeout(800)
+            return True
         dlg = page.locator(DIALOG).last
         try:
             await dlg.wait_for(timeout=5000)
@@ -487,6 +555,7 @@ class WAGroups:
     async def archive_many(self, page: Page, chats: list[str], archive: bool, mute: bool,
                            pacer: _pacing.Pacer | None = None) -> dict:
         await self.wa.ensure_app(page)
+        await self.dismiss_notices(page)
         results: list[dict] = []
         stop = pacer.blocked() if pacer else None
         for i, name in enumerate(chats):
